@@ -19,6 +19,7 @@ namespace TiroirsBureau.Views;
 public sealed class ZoneWindow : Window
 {
     private const double TitleBarHeight = 38;
+    private const string NoDrag = "nodrag";
 
     private readonly Layout _layout;
     private readonly ZoneConfig _zone;
@@ -29,15 +30,19 @@ public sealed class ZoneWindow : Window
     private readonly TextBlock _title;
     private readonly TextBlock _chevron;
     private readonly Border _plusButton;
+    private readonly Border _optionsButton;
     private readonly System.Windows.Shapes.Rectangle _accent;
     private readonly Grid _content;
+    private readonly ScrollViewer _itemsScroll;
     private readonly Grid _itemsHost;
-    private readonly StackPanel _rootPanel;
 
     private Panel _itemsPanel;
     private bool _dragging;
     private Point _dragOffset;
     private Popup? _addPopup;
+    private Popup? _optionsPopup;
+
+    public ZoneConfig Zone => _zone;
 
     public ZoneWindow(Layout layout, ZoneConfig zone, Action onChanged)
     {
@@ -64,7 +69,8 @@ public sealed class ZoneWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
         // ---- barre de titre ------------------------------------------------
-        _plusButton = BuildPlusButton();
+        _plusButton = BuildIconButton("+", "Ajouter des icônes", 15, () => ShowAddPopup(_plusButton));
+        _optionsButton = BuildIconButton("⚙", "Personnaliser", 13, () => ShowOptions(_optionsButton));
 
         _accent = new System.Windows.Shapes.Rectangle
         {
@@ -73,7 +79,8 @@ public sealed class ZoneWindow : Window
             RadiusX = 1.5,
             RadiusY = 1.5,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(9, 0, 0, 0)
+            Margin = new Thickness(8, 0, 0, 0),
+            IsHitTestVisible = false
         };
 
         _title = new TextBlock
@@ -90,11 +97,27 @@ public sealed class ZoneWindow : Window
         {
             Text = zone.Collapsed ? "›" : "⌄",
             FontSize = 15,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false
+        };
+
+        var chevronButton = new Border
+        {
+            Width = 24,
+            Height = 24,
+            CornerRadius = new CornerRadius(6),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
-            Padding = new Thickness(6, 0, 0, 0)
+            Tag = NoDrag,
+            Background = Brushes.Transparent,
+            Child = _chevron,
+            ToolTip = "Replier / déplier"
         };
-        _chevron.MouseLeftButtonUp += (_, e) =>
+
+        chevronButton.MouseEnter += (_, _) => chevronButton.Background = ColorUtil.Brush("#FFFFFF", 0.16);
+        chevronButton.MouseLeave += (_, _) => chevronButton.Background = Brushes.Transparent;
+        chevronButton.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
             _zone.Collapsed = !_zone.Collapsed;
@@ -105,22 +128,31 @@ public sealed class ZoneWindow : Window
         var titleLeft = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            VerticalAlignment = VerticalAlignment.Center
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent
         };
         titleLeft.Children.Add(_plusButton);
         titleLeft.Children.Add(_accent);
         titleLeft.Children.Add(_title);
 
-        var titleBar = new Grid { Height = TitleBarHeight, Margin = new Thickness(12, 0, 12, 0) };
-        titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var titleRight = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent
+        };
+        titleRight.Children.Add(_optionsButton);
+        titleRight.Children.Add(chevronButton);
+
+        var titleBar = new Grid { Height = TitleBarHeight, Margin = new Thickness(10, 0, 10, 0), Background = Brushes.Transparent };
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
         Grid.SetColumn(titleLeft, 0);
-        Grid.SetColumn(_chevron, 2);
+        Grid.SetColumn(titleRight, 1);
         titleBar.Children.Add(titleLeft);
-        titleBar.Children.Add(_chevron);
+        titleBar.Children.Add(titleRight);
 
+        // Toute la largeur de la barre déplace la fenêtre, sauf les boutons.
         titleBar.MouseLeftButtonDown += OnTitleMouseDown;
         titleBar.MouseMove += OnTitleMouseMove;
         titleBar.MouseLeftButtonUp += OnTitleMouseUp;
@@ -130,24 +162,45 @@ public sealed class ZoneWindow : Window
         _itemsHost = new Grid();
         _itemsHost.Children.Add(_itemsPanel);
 
-        _content = new Grid();
-        _content.Children.Add(new ScrollViewer
+        _itemsScroll = new ScrollViewer
         {
             Content = _itemsHost,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Focusable = false
-        });
+            Focusable = false,
+            PanningMode = PanningMode.VerticalOnly
+        };
 
-        _rootPanel = new StackPanel();
-        _rootPanel.Children.Add(titleBar);
-        _rootPanel.Children.Add(_content);
+        // La molette doit fonctionner même sans focus clavier.
+        _itemsScroll.PreviewMouseWheel += (_, e) =>
+        {
+            _itemsScroll.ScrollToVerticalOffset(_itemsScroll.VerticalOffset - e.Delta / 3.0);
+            e.Handled = true;
+        };
 
-        _frame = new Border { Child = _rootPanel, BorderThickness = new Thickness(1) };
+        _content = new Grid();
+        _content.Children.Add(_itemsScroll);
+
+        // Une Grid (et non un StackPanel) : le cadre doit remplir toute la
+        // hauteur de la fenêtre, sinon le bas devient transparent et les clics
+        // traversent vers le bureau.
+        var rootGrid = new Grid();
+        rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+        Grid.SetRow(titleBar, 0);
+        Grid.SetRow(_content, 1);
+        rootGrid.Children.Add(titleBar);
+        rootGrid.Children.Add(_content);
+
+        _frame = new Border { Child = rootGrid, BorderThickness = new Thickness(1) };
+
+        // Clic droit = même panneau que l'engrenage (pas de ContextMenu natif :
+        // il ne se comporte pas correctement sur une fenêtre non activable).
         _frame.MouseRightButtonUp += (_, e) =>
         {
             e.Handled = true;
-            ShowContextMenu();
+            ShowOptions(_optionsButton);
         };
 
         Content = _frame;
@@ -161,26 +214,29 @@ public sealed class ZoneWindow : Window
 
     // ------------------------------------------------------------- apparence
 
-    private Border BuildPlusButton()
+    private Border BuildIconButton(string glyph, string tooltip, double fontSize, Action onClick)
     {
         var text = new TextBlock
         {
-            Text = "+",
-            FontSize = 15,
+            Text = glyph,
+            FontSize = fontSize,
             FontWeight = FontWeights.Bold,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, -2, 0, 0)
+            IsHitTestVisible = false
         };
 
         var button = new Border
         {
-            Width = 20,
-            Height = 20,
+            Width = 24,
+            Height = 24,
             CornerRadius = new CornerRadius(6),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
-            Child = text
+            Child = text,
+            ToolTip = tooltip,
+            Tag = NoDrag,
+            Background = Brushes.Transparent
         };
 
         button.MouseEnter += (_, _) => button.Background = ColorUtil.Brush("#FFFFFF", 0.16);
@@ -188,7 +244,7 @@ public sealed class ZoneWindow : Window
         button.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
-            ShowAddPopup(button);
+            onClick();
         };
 
         return button;
@@ -203,7 +259,6 @@ public sealed class ZoneWindow : Window
         _frame.BorderBrush = ColorUtil.Brush(style.BorderColor, style.BorderOpacity);
         _frame.BorderThickness = new Thickness(style.BorderWidth);
 
-        // L'ombre reste optionnelle : +11 Mo de mémoire privée pour un effet cosmétique.
         _frame.Effect = style.Shadow
             ? new System.Windows.Media.Effects.DropShadowEffect
             {
@@ -217,6 +272,7 @@ public sealed class ZoneWindow : Window
         _title.Foreground = ColorUtil.Brush(style.TitleColor, 0.95);
         _chevron.Foreground = ColorUtil.Brush(style.TitleColor, 0.55);
         ((TextBlock)_plusButton.Child).Foreground = ColorUtil.Brush(style.Accent, 0.95);
+        ((TextBlock)_optionsButton.Child).Foreground = ColorUtil.Brush(style.TitleColor, 0.65);
         _accent.Fill = ColorUtil.Brush(style.Accent, 0.95);
 
         _content.Margin = new Thickness(
@@ -285,12 +341,12 @@ public sealed class ZoneWindow : Window
         BitmapSource? icon = null;
         try
         {
-            if (File.Exists(item.Path) || Directory.Exists(item.Path))
+            if (File.Exists(item.Path) || System.IO.Directory.Exists(item.Path))
                 icon = IconExtractor.Get(item.Path, (int)Math.Round(iconSize * 1.5));
         }
         catch
         {
-            // icône illisible : on garde la tuile, juste sans image
+            // icône illisible : la tuile reste utilisable
         }
 
         var image = new Image
@@ -303,7 +359,7 @@ public sealed class ZoneWindow : Window
         };
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
 
-        string label = item.Label ?? Path.GetFileNameWithoutExtension(item.Path);
+        string label = item.Label ?? System.IO.Path.GetFileNameWithoutExtension(item.Path);
 
         var text = new TextBlock
         {
@@ -370,9 +426,29 @@ public sealed class ZoneWindow : Window
 
     // ------------------------------------------------------------- déplacement
 
+    private static bool IsNoDrag(object? source)
+    {
+        var current = source as DependencyObject;
+
+        while (current is not null)
+        {
+            if (current is FrameworkElement { Tag: string tag } && tag == NoDrag)
+                return true;
+
+            if (current is Grid) break; // on est remonté jusqu'à la barre
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+
     private void OnTitleMouseDown(object sender, MouseButtonEventArgs e)
     {
         if (_zone.Locked) return;
+        if (IsNoDrag(e.OriginalSource)) return;
 
         _dragging = true;
         _dragOffset = e.GetPosition(this);
@@ -387,12 +463,8 @@ public sealed class ZoneWindow : Window
         Point screen = PointToScreen(e.GetPosition(this));
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
 
-        double left = screen.X / dpi.DpiScaleX - _dragOffset.X;
-        double top = screen.Y / dpi.DpiScaleY - _dragOffset.Y;
-
-        int grid = Math.Max(1, _layout.Settings.SnapGrid);
-        Left = Math.Round(left / grid) * grid;
-        Top = Math.Round(top / grid) * grid;
+        Left = Math.Round(screen.X / dpi.DpiScaleX - _dragOffset.X);
+        Top = Math.Round(screen.Y / dpi.DpiScaleY - _dragOffset.Y);
     }
 
     private void OnTitleMouseUp(object sender, MouseButtonEventArgs e)
@@ -402,157 +474,97 @@ public sealed class ZoneWindow : Window
         _dragging = false;
         ((UIElement)sender).ReleaseMouseCapture();
 
-        _zone.X = Left;
-        _zone.Y = Top;
+        // On ne lâche pas le tiroir n'importe où : la grille invisible
+        // cherche le créneau libre le plus proche.
+        var proposed = new Rect(Left, Top, Width, Height);
+        Rect resolved = ScreenLayout.Resolve(proposed, App.OtherRects(_zone));
+
+        Left = resolved.X;
+        Top = resolved.Y;
+        _zone.X = resolved.X;
+        _zone.Y = resolved.Y;
+
         Save();
     }
 
-    // ------------------------------------------------------------- menu
+    // ------------------------------------------------------------- panneaux
 
-    private void ShowContextMenu()
+    private void ClosePopups()
     {
-        var menu = new ContextMenu();
+        if (_addPopup is not null) _addPopup.IsOpen = false;
+        if (_optionsPopup is not null) _optionsPopup.IsOpen = false;
+    }
 
-        menu.Items.Add(Item("＋  Ajouter des icônes…", () => ShowAddPopup(_plusButton)));
-
-        var lockItem = new MenuItem
+    private Popup BuildPopup(FrameworkElement anchor, FrameworkElement content)
+    {
+        var body = new Border
         {
-            Header = "Verrouiller la position",
-            IsCheckable = true,
-            IsChecked = _zone.Locked
+            Padding = new Thickness(12),
+            CornerRadius = new CornerRadius(12),
+            Background = ColorUtil.Brush("#111119", 0.98),
+            BorderBrush = ColorUtil.Brush("#FFFFFF", 0.12),
+            BorderThickness = new Thickness(1),
+            Child = content
         };
-        lockItem.Click += (_, _) =>
+
+        return new Popup
         {
-            _zone.Locked = lockItem.IsChecked;
-            Save();
+            Child = body,
+            PlacementTarget = anchor,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            VerticalOffset = 6
         };
-        menu.Items.Add(lockItem);
+    }
 
-        menu.Items.Add(Line());
-
-        menu.Items.Add(Submenu("Transparence", new (string, Action)[]
+    private void ShowOptions(FrameworkElement anchor)
+    {
+        if (_optionsPopup is { IsOpen: true })
         {
-            ("40 %", () => SetOpacity(0.40)),
-            ("55 %", () => SetOpacity(0.55)),
-            ("70 %", () => SetOpacity(0.70)),
-            ("85 %", () => SetOpacity(0.85)),
-            ("100 %", () => SetOpacity(1.00))
-        }));
+            _optionsPopup.IsOpen = false;
+            return;
+        }
 
-        menu.Items.Add(Submenu("Disposition", new (string, Action)[]
+        ClosePopups();
+
+        // Les contrôles ont besoin du clavier : on rend la fenêtre activable
+        // le temps du panneau, puis on rétablit NOACTIVATE.
+        _layer.SetNoActivate(false);
+
+        var panel = new OptionsPanel(
+            _layout,
+            _zone,
+            apply: ApplyAll,
+            addIcons: () =>
+            {
+                ClosePopups();
+                ShowAddPopup(_plusButton);
+            },
+            createZone: App.CreateZone,
+            deleteZone: () => App.DeleteZone(_zone));
+
+        var scroll = new ScrollViewer
         {
-            ("Grille", () => SetMode("grid")),
-            ("Rangée", () => SetMode("row")),
-            ("Colonne", () => SetMode("column"))
-        }));
+            Content = panel,
+            MaxHeight = 560,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
 
-        menu.Items.Add(Submenu("Alignement", new (string, Action)[]
+        _optionsPopup = BuildPopup(anchor, new Border
         {
-            ("Début", () => SetAlign("start")),
-            ("Centre", () => SetAlign("center")),
-            ("Fin", () => SetAlign("end"))
-        }));
+            Width = 296,
+            Child = scroll
+        });
 
-        menu.Items.Add(Submenu("Couleur d'accent", new (string, Action)[]
+        _optionsPopup.Closed += (_, _) =>
         {
-            ("Bleu", () => SetAccent("#89B4FA")),
-            ("Mauve", () => SetAccent("#CBA6F7")),
-            ("Vert", () => SetAccent("#A6E3A1")),
-            ("Jaune", () => SetAccent("#F9E2AF")),
-            ("Orange", () => SetAccent("#FAB387")),
-            ("Rouge", () => SetAccent("#F38BA8"))
-        }));
+            _layer.SetNoActivate(true);
+            _optionsPopup = null;
+        };
 
-        menu.Items.Add(Submenu("Largeur", new (string, Action)[]
-        {
-            ("Étroit (280)", () => SetWidth(280)),
-            ("Moyen (360)", () => SetWidth(360)),
-            ("Large (460)", () => SetWidth(460)),
-            ("Très large (560)", () => SetWidth(560))
-        }));
-
-        menu.Items.Add(Submenu("Ouverture au clic", new (string, Action)[]
-        {
-            ("Double-clic", () => SetActivation("double")),
-            ("Simple clic", () => SetActivation("single"))
-        }));
-
-        menu.Items.Add(Line());
-        menu.Items.Add(Item("Replier / déplier", () =>
-        {
-            _zone.Collapsed = !_zone.Collapsed;
-            ApplyCollapsed();
-            Save();
-        }));
-
-        menu.Items.Add(Item("Nouveau tiroir", App.CreateZone));
-        menu.Items.Add(Line());
-        menu.Items.Add(Item("Quitter TiroirsBureau", () => Application.Current.Shutdown()));
-
-        menu.PlacementTarget = _frame;
-        menu.IsOpen = true;
+        _optionsPopup.IsOpen = true;
     }
-
-    private static MenuItem Item(string header, Action action)
-    {
-        var item = new MenuItem { Header = header };
-        item.Click += (_, _) => action();
-        return item;
-    }
-
-    private static Separator Line() => new();
-
-    private static MenuItem Submenu(string header, (string Label, Action Action)[] entries)
-    {
-        var parent = new MenuItem { Header = header };
-        foreach ((string label, Action action) in entries)
-            parent.Items.Add(Item(label, action));
-        return parent;
-    }
-
-    private void SetOpacity(double value)
-    {
-        _zone.Style.Opacity = value;
-        ApplyStyle();
-        Save();
-    }
-
-    private void SetAccent(string hex)
-    {
-        _zone.Style.Accent = hex;
-        ApplyStyle();
-        Save();
-    }
-
-    private void SetMode(string mode)
-    {
-        _zone.Layout.Mode = mode;
-        RefreshItems();
-        Save();
-    }
-
-    private void SetAlign(string align)
-    {
-        _zone.Layout.Align = align;
-        RefreshItems();
-        Save();
-    }
-
-    private void SetWidth(double width)
-    {
-        _zone.Width = width;
-        Width = width;
-        Save();
-    }
-
-    private void SetActivation(string mode)
-    {
-        _layout.Settings.Activation = mode;
-        RefreshItems();
-        _onChanged();
-    }
-
-    // ------------------------------------------------------------- popup « + »
 
     private void ShowAddPopup(FrameworkElement anchor)
     {
@@ -562,8 +574,7 @@ public sealed class ZoneWindow : Window
             return;
         }
 
-        // La recherche du popup a besoin du clavier : on rend la fenêtre
-        // activable le temps de l'édition, puis on rétablit NOACTIVATE.
+        ClosePopups();
         _layer.SetNoActivate(false);
 
         IReadOnlyList<ShortcutInfo> all = DesktopCatalog.Enumerate();
@@ -682,26 +693,7 @@ public sealed class ZoneWindow : Window
         panel.Children.Add(search);
         panel.Children.Add(scroll);
 
-        var body = new Border
-        {
-            Width = 320,
-            Padding = new Thickness(12),
-            CornerRadius = new CornerRadius(12),
-            Background = ColorUtil.Brush("#111119", 0.98),
-            BorderBrush = ColorUtil.Brush("#FFFFFF", 0.12),
-            BorderThickness = new Thickness(1),
-            Child = panel
-        };
-
-        _addPopup = new Popup
-        {
-            Child = body,
-            PlacementTarget = anchor,
-            Placement = PlacementMode.Bottom,
-            StaysOpen = false,
-            AllowsTransparency = true,
-            VerticalOffset = 6
-        };
+        _addPopup = BuildPopup(anchor, new Border { Width = 320, Child = panel });
 
         _addPopup.Closed += (_, _) =>
         {
@@ -711,6 +703,14 @@ public sealed class ZoneWindow : Window
 
         _addPopup.IsOpen = true;
         search.Focus();
+    }
+
+    private void ApplyAll()
+    {
+        ApplyStyle();
+        RefreshItems();
+        if (!_zone.Collapsed) _zone.Height = Height;
+        Save();
     }
 
     private void Save() => _onChanged();

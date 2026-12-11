@@ -15,7 +15,7 @@ public sealed class AppSettings
     public string Activation { get; set; } = "double";
 
     public int SnapGrid { get; set; } = 8;
-    public bool HideNativeIcons { get; set; }
+    public bool HideNativeIcons { get; set; } = true;
 }
 
 public sealed class ZoneConfig

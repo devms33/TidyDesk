@@ -62,21 +62,30 @@ L'application n'est qu'une vue. La désinstaller remet tout comme avant.
 
 ## Personnalisation
 
-Chaque tiroir se règle par clic droit :
+Chaque tiroir a une barre de titre complète : `+` (ajouter des icônes),
+le titre, puis à droite `⚙` (personnalisation) et `⌄` (replier).
+Toute la largeur de la barre sert à déplacer la fenêtre, sauf les boutons.
+
+Le panneau `⚙` s'applique **en direct** :
 
 | Réglage | Options |
 |---|---|
 | Transparence | 40 / 55 / 70 / 85 / 100 % |
+| Couleur d'accent | 8 teintes |
 | Disposition | Grille · Rangée · Colonne |
 | Alignement | Début · Centre · Fin |
-| Couleur d'accent | 6 teintes |
 | Largeur | 280 · 360 · 460 · 560 |
 | Ouverture au clic | Simple · Double |
-| Position | déplaçable, verrouillable |
+| Comportement | Verrouillage, ombre |
+| Actions | Ajouter des icônes, nouveau tiroir, supprimer, quitter |
 
-Et le bouton **`+`** à gauche de chaque titre ouvre la liste cochable de tous les
-raccourcis du bureau, avec recherche. C'est ce qui rend le glisser-déposer
-optionnel : on peut masquer les icônes natives sans se retrouver coincé.
+Les tiroirs ne se chevauchent jamais : une grille invisible de 24 px aligne les
+positions et repousse tout emplacement en collision vers le créneau libre le
+plus proche, y compris quand on lâche un tiroir sur un autre.
+
+À l'ouverture, les icônes natives du bureau sont masquées et restaurées à la
+fermeture (`%APPDATA%\TiroirsBureau\icons-hidden-by-app` sert de marqueur pour
+que même un arrêt brutal reste récupérable).
 
 ## Structure du dépôt
 
