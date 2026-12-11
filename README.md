@@ -14,7 +14,7 @@ glisses tes raccourcis. Le bureau reste un bureau — mais il devient lisible.
 ## Installation
 
 ```powershell
-irm https://raw.githubusercontent.com/OWNER/TidyDesk/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/devms33/TidyDesk/main/install.ps1 | iex
 ```
 
 Ou télécharge `TidyDesk-win-x64.zip` depuis **[Releases](../../releases)** et

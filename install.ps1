@@ -1,13 +1,13 @@
 # TidyDesk — installateur
 #
-#   irm https://raw.githubusercontent.com/OWNER/TidyDesk/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/devms33/TidyDesk/main/install.ps1 | iex
 #
 # Telecharge la derniere release, verifie le runtime .NET 8 Desktop,
 # installe dans %LOCALAPPDATA%\TidyDesk et lance l'application.
 # Aucun droit administrateur n'est demande, sauf pour installer le runtime.
 
 param(
-    [string]$Repo = "OWNER/TidyDesk"
+    [string]$Repo = "devms33/TidyDesk"
 )
 
 $ErrorActionPreference = 'Stop'
