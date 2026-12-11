@@ -1,11 +1,29 @@
 # TiroirsBureau
 
 Ranger le bureau Windows comme on range un écran Android : des **tiroirs** (zones)
-avec un titre, une couleur, un fond, dans lesquels on glisse ses raccourcis.
+avec un titre, une couleur, un fond, dans lesquels on range ses raccourcis.
 
-> **État : spike technique validé (GO).** Le prototype Win32 fonctionne sur
-> Windows 11 build 26200 — voir [`spike/RESULTS.md`](spike/RESULTS.md).
-> L'application réelle n'est pas encore commencée.
+> **État : v0.1 fonctionnelle.** La couche bureau est validée
+> ([`spike/RESULTS.md`](spike/RESULTS.md)) et l'application tourne.
+> Reste à faire : installeur, tray, multi-écran.
+
+## Empreinte mémoire
+
+| Version | Working set | Mémoire privée |
+|---|---|---|
+| Premier prototype (canevas plein écran + ombre) | 152 Mo | ~98 Mo |
+| **Version actuelle (une fenêtre par tiroir)** | **~123 Mo** | **~64 Mo** |
+
+Trois décisions ont produit ce resultat :
+1. **Un tiroir = une fenêtre** — on ne paie que la surface occupée, pas un
+   canevas plein écran transparent (−15 Mo).
+2. **Pas d'ombre portée par défaut** — `DropShadowEffect` coûte ~11 Mo de
+   mémoire privée pour un effet cosmétique. Désactivé (`style.shadow`).
+3. **Icônes à taille exacte** — `SIIGBF_BIGGERSIZEOK` faisait charger du 256 px
+   pour afficher du 48 px.
+
+Le plancher de WPF sur cette machine est de ~97 Mo de working set (dont ~53 Mo
+partagés avec le runtime). Descendre plus bas demanderait une réécriture native.
 
 ---
 
@@ -42,29 +60,67 @@ L'application n'est qu'une vue. La désinstaller remet tout comme avant.
 | Glisser-déposer des raccourcis | Images de fond par tiroir |
 | Sauvegarde `layout.json` | |
 
+## Personnalisation
+
+Chaque tiroir se règle par clic droit :
+
+| Réglage | Options |
+|---|---|
+| Transparence | 40 / 55 / 70 / 85 / 100 % |
+| Disposition | Grille · Rangée · Colonne |
+| Alignement | Début · Centre · Fin |
+| Couleur d'accent | 6 teintes |
+| Largeur | 280 · 360 · 460 · 560 |
+| Ouverture au clic | Simple · Double |
+| Position | déplaçable, verrouillable |
+
+Et le bouton **`+`** à gauche de chaque titre ouvre la liste cochable de tous les
+raccourcis du bureau, avec recherche. C'est ce qui rend le glisser-déposer
+optionnel : on peut masquer les icônes natives sans se retrouver coincé.
+
 ## Structure du dépôt
 
 ```
-spike/     Prototype jetable qui valide les hypothèses Win32 (Go/No-Go)
-tools/     Outils de dev (capture d'écran)
+src/TiroirsBureau/     Application WPF
+  Models/              layout.json, persistance, couleurs
+  Services/            couche bureau, inventaire des raccourcis
+  Views/               ZoneWindow (un tiroir = une fenêtre)
+  Interop/             Win32, extraction d'icônes
+spike/                 Prototype qui a validé la couche bureau
+tools/                 Capture d'écran DPI-aware
 ```
 
-L'application finale vivra dans `src/` une fois le spike validé.
+## Configuration
 
-## Pile technique
+Tout est dans `%APPDATA%\TiroirsBureau\layout.json`, éditable à la main :
 
-- C# / .NET 8 / WPF
-- `win-x64`, publié en exécutable autonome
-- Licence MIT
+```json
+{
+  "settings": { "activation": "double", "snapGrid": 8 },
+  "zones": [{
+    "title": "DÉVELOPPEMENT", "x": 56, "y": 120, "width": 360, "height": 250,
+    "locked": false,
+    "style": { "background": "#181822", "opacity": 0.9, "accent": "#89B4FA" },
+    "layout": { "mode": "grid", "align": "start", "iconSize": 44 },
+    "items": [{ "path": "C:\\Users\\...\\Desktop\\OpenCode.lnk" }]
+  }]
+}
+```
 
 ## Développement
 
 ```powershell
 winget install Microsoft.DotNet.SDK.8
 
-cd spike
-dotnet build
+cd src/TiroirsBureau
 dotnet run
+```
+
+Le banc de mesure mémoire est dans le spike :
+
+```powershell
+cd spike
+dotnet run -- --bench=full      # ou small, opaque, icons-b
 ```
 
 ## Licence

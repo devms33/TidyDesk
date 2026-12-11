@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace TiroirsSpike;
@@ -68,12 +69,39 @@ internal static class IconExtractor
     private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
 
     /// <summary>Icône carrée de <paramref name="sizePx"/> pixels physiques.</summary>
-    public static BitmapSource? GetIcon(string path, int sizePx)
+    public static BitmapSource? GetIcon(string path, int sizePx, bool allowBigger = true)
     {
-        return FromShellItem(path, sizePx) ?? FromShellFileInfo(path, sizePx);
+        return FromShellItem(path, sizePx, allowBigger) ?? FromShellFileInfo(path, sizePx);
     }
 
-    private static BitmapSource? FromShellItem(string path, int sizePx)
+    /// <summary>
+    /// Variante « mémoire maîtrisée » : on copie les pixels dans un tableau
+    /// managé de taille exacte, puis on jette tout ce que le shell a alloué.
+    /// Aucune texture ni handle natif n'est conservé au-delà de l'appel.
+    /// </summary>
+    public static BitmapSource? GetIconOwned(string path, int sizePx)
+    {
+        BitmapSource? source = GetIcon(path, sizePx, allowBigger: false);
+        if (source is null) return null;
+
+        int width = source.PixelWidth;
+        int height = source.PixelHeight;
+        int stride = width * 4;
+        var pixels = new byte[stride * height];
+
+        BitmapSource readable = source.Format == PixelFormats.Bgra32
+            ? source
+            : new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+
+        readable.CopyPixels(pixels, stride, 0);
+
+        var owned = BitmapSource.Create(
+            width, height, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+        owned.Freeze();
+        return owned;
+    }
+
+    private static BitmapSource? FromShellItem(string path, int sizePx, bool allowBigger)
     {
         IntPtr hBitmap = IntPtr.Zero;
         try
@@ -81,7 +109,10 @@ internal static class IconExtractor
             SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out var factory);
             var size = new SIZE { cx = sizePx, cy = sizePx };
 
-            int hr = factory.GetImage(size, SIIGBF.ICONONLY | SIIGBF.BIGGERSIZEOK, out hBitmap);
+            SIIGBF flags = SIIGBF.ICONONLY;
+            if (allowBigger) flags |= SIIGBF.BIGGERSIZEOK;
+
+            int hr = factory.GetImage(size, flags, out hBitmap);
             if (hr != 0 || hBitmap == IntPtr.Zero)
                 return null;
 
