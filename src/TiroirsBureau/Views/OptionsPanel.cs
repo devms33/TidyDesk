@@ -21,6 +21,7 @@ public sealed class OptionsPanel : StackPanel
     private readonly Action? _deleteZone;
     private readonly Action<string>? _rename;
     private readonly Action? _reset;
+    private readonly Action? _barApply;
 
     public OptionsPanel(
         Layout layout,
@@ -30,7 +31,8 @@ public sealed class OptionsPanel : StackPanel
         Action? addIcons = null,
         Action? deleteZone = null,
         Action<string>? rename = null,
-        Action? reset = null)
+        Action? reset = null,
+        Action? barApply = null)
     {
         _layout = layout;
         _zones = zones;
@@ -40,6 +42,7 @@ public sealed class OptionsPanel : StackPanel
         _deleteZone = deleteZone;
         _rename = rename;
         _reset = reset;
+        _barApply = barApply;
 
         Build();
     }
@@ -152,6 +155,30 @@ public sealed class OptionsPanel : StackPanel
                 LangChip("fr", L.LangFr),
                 LangChip("en", L.LangEn),
                 LangChip("es", L.LangEs)));
+
+            if (_barApply is not null)
+            {
+                Children.Add(Label(L.OptClock));
+                Children.Add(Row(
+                    Chip(L.ClockShow, _layout.Settings.ShowClock, () =>
+                    {
+                        _layout.Settings.ShowClock = !_layout.Settings.ShowClock;
+                        _barApply();
+                        Commit();
+                    }),
+                    Chip(L.ClockDate, _layout.Settings.ShowDate, () =>
+                    {
+                        _layout.Settings.ShowDate = !_layout.Settings.ShowDate;
+                        _barApply();
+                        Commit();
+                    })));
+
+                Children.Add(Label(L.ClockColor));
+                Children.Add(Row(
+                    ClockSwatch("#FFFFFF"), ClockSwatch("#A6E3A1"),
+                    ClockSwatch("#89B4FA"), ClockSwatch("#CBA6F7"),
+                    ClockSwatch("#F9E2AF"), ClockSwatch("#F38BA8")));
+            }
         }
 
         Children.Add(SeparatorLine());
@@ -277,6 +304,35 @@ public sealed class OptionsPanel : StackPanel
         };
 
         return chip;
+    }
+
+    private UIElement ClockSwatch(string hex)
+    {
+        bool active = string.Equals(_layout.Settings.ClockColor, hex, StringComparison.OrdinalIgnoreCase);
+
+        var swatch = new Border
+        {
+            Width = 22,
+            Height = 22,
+            CornerRadius = new CornerRadius(11),
+            Margin = new Thickness(0, 0, 6, 6),
+            Background = ColorUtil.Brush(hex),
+            Cursor = Cursors.Hand,
+            BorderThickness = new Thickness(2),
+            BorderBrush = active
+                ? ColorUtil.Brush("#FFFFFF", 0.9)
+                : ColorUtil.Brush("#000000", 0.0)
+        };
+
+        swatch.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            _layout.Settings.ClockColor = hex;
+            _barApply?.Invoke();
+            Commit();
+        };
+
+        return swatch;
     }
 
     private UIElement LangChip(string code, string label)

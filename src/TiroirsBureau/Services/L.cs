@@ -106,6 +106,10 @@ internal static class L
     public static string OptIconSize => Loc.Pick("Taille des icônes", "Icon size", "Tamaño de iconos");
     public static string OptBehavior => Loc.Pick("Comportement", "Behavior", "Comportamiento");
     public static string OptLanguage => Loc.Pick("Langue", "Language", "Idioma");
+    public static string OptClock => Loc.Pick("Horloge", "Clock", "Reloj");
+    public static string ClockShow => Loc.Pick("Afficher", "Show", "Mostrar");
+    public static string ClockDate => Loc.Pick("Date", "Date", "Fecha");
+    public static string ClockColor => Loc.Pick("Couleur", "Color", "Color");
 
     public static string GridMode => Loc.Pick("Grille", "Grid", "Cuadrícula");
     public static string RowMode => Loc.Pick("Rangée", "Row", "Fila");

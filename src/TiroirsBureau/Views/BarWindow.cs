@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using TidyDesk.Models;
 using TidyDesk.Services;
 
@@ -29,6 +31,10 @@ public sealed class BarWindow : Window
     private double _dragOffsetX;
     private double _dragOffsetY;
     private TrayIcon? _tray;
+
+    private TextBlock? _clockText;
+    private TextBlock? _clockDateText;
+    private DispatcherTimer? _clockTimer;
 
     public BarWindow(Layout layout)
     {
@@ -94,6 +100,9 @@ public sealed class BarWindow : Window
         // rester centrée quand elle passe en mode réduit puis revient.
         double oldCenter = double.IsNaN(Left) ? double.NaN : Left + Width / 2;
 
+        _clockText = null;
+        _clockDateText = null;
+
         FrameworkElement bar = BuildBar();
 
         bar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -114,6 +123,85 @@ public sealed class BarWindow : Window
             desired = oldCenter - width / 2;
 
         Left = Math.Clamp(desired, 0, maxLeft);
+
+        StartClock();
+    }
+
+    // ------------------------------------------------------------- horloge
+
+    private UIElement? BuildClock()
+    {
+        if (!_layout.Settings.ShowClock) return null;
+
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+
+        _clockText = new TextBlock
+        {
+            Text = DateTime.Now.ToString("HH:mm:ss"),
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = ColorUtil.Brush(_layout.Settings.ClockColor),
+            FontFamily = new FontFamily("Consolas, Segoe UI Variable Text"),
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
+        stack.Children.Add(_clockText);
+
+        if (_layout.Settings.ShowDate)
+        {
+            _clockDateText = new TextBlock
+            {
+                Text = FormatDate(DateTime.Now),
+                FontSize = 9,
+                Foreground = ColorUtil.Brush(_layout.Settings.ClockColor, 0.65),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Margin = new Thickness(0, 1, 0, 0)
+            };
+
+            stack.Children.Add(_clockDateText);
+        }
+
+        return new Border
+        {
+            Child = stack,
+            Padding = new Thickness(10, 0, 10, 0),
+            Margin = new Thickness(0, 0, 5, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent
+        };
+    }
+
+    /// <summary>"Lun 11/12/16", dans la langue courante.</summary>
+    private static string FormatDate(DateTime now)
+    {
+        string[] names = CultureInfo.CurrentCulture.DateTimeFormat.AbbreviatedDayNames;
+        string day = names[(int)now.DayOfWeek].TrimEnd('.', '.');
+
+        if (day.Length > 0)
+            day = char.ToUpper(day[0], CultureInfo.CurrentCulture) + day[1..];
+
+        return $"{day} {now:dd/MM/yy}";
+    }
+
+    private void StartClock()
+    {
+        _clockTimer?.Stop();
+        _clockTimer = null;
+
+        if (!_layout.Settings.ShowClock) return;
+
+        _clockTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _clockTimer.Tick += (_, _) => UpdateClock();
+        _clockTimer.Start();
+    }
+
+    private void UpdateClock()
+    {
+        if (_clockText is not null)
+            _clockText.Text = DateTime.Now.ToString("HH:mm:ss");
+
+        if (_clockDateText is not null)
+            _clockDateText.Text = FormatDate(DateTime.Now);
     }
 
     private FrameworkElement BuildBar()
@@ -141,6 +229,10 @@ public sealed class BarWindow : Window
             content.Children.Add(Chip(L.BarArrange, ShowArrangeMenu, glyph: "\uE8A9"));
             content.Children.Add(Chip(L.BarPresets, ShowPresetMenu, glyph: "\uE74E"));
             content.Children.Add(Chip(L.BarWindowsIcons, App.ToggleNativeIcons, glyph: "\uE890"));
+
+            UIElement? clock = BuildClock();
+            if (clock is not null) content.Children.Add(clock);
+
             content.Children.Add(VerticalRule());
             content.Children.Add(Chip(string.Empty, Quit, danger: true, glyph: "\uE711"));
         }
@@ -383,6 +475,13 @@ public sealed class BarWindow : Window
                     return;
 
                 App.ResetLayout();
+            },
+            barApply: () =>
+            {
+                App.SaveSettings();
+
+                // On laisse le clic finir avant de reconstruire la barre.
+                Dispatcher.BeginInvoke(new Action(() => App.ReloadBar()));
             });
 
         var scroll = new ScrollViewer

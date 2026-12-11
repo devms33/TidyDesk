@@ -261,6 +261,10 @@ public partial class App : Application
 
     public static void SetBarCompact(bool compact) => _bar?.SetCompact(compact);
 
+    public static void SaveSettings() => LayoutStore.Save(_layout);
+
+    public static void ReloadBar() => _bar?.Reload();
+
     // ------------------------------------------------------------- langue
 
     public static void SetLanguage(string language)

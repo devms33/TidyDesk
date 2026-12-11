@@ -29,6 +29,11 @@ public sealed class AppSettings
 
     /// <summary>"fr", "en" ou "es".</summary>
     public string Language { get; set; } = "fr";
+
+    /// <summary>Horloge dans la barre du haut.</summary>
+    public bool ShowClock { get; set; }
+    public bool ShowDate { get; set; }
+    public string ClockColor { get; set; } = "#FFFFFF";
 }
 
 public sealed class ZoneConfig
