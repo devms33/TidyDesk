@@ -11,7 +11,7 @@ Les cinq hypothèses sont validées. Le projet peut passer en M1.
 |---|---|---|---|
 | H1 | Fenêtre sur la couche bureau, sous les fenêtres normales | ✅ | Notepad et l'app OpenCode recouvrent l'overlay ; il réapparaît dès qu'on les ferme |
 | H2 | Survit à `Win+D` | ✅ | Overlay toujours visible après `Win+D`, `restores = 0` |
-| H3 | Clics et lancement de raccourcis | ✅ | 2 lancements réels (`PC INFO.exe`, `Format Factory.lnk`) |
+| H3 | Clics et lancement de raccourcis | ✅ | 2 lancements réels depuis les tuiles |
 | H4 | Icônes nettes à 125 % de DPI | ✅ | 20/20 icônes via `IShellItemImageFactory`, 64 px |
 | H5 | Coût acceptable au repos | ⚠️ | CPU 0,0–1,0 % ✔ · RAM 142–165 Mo (cible < 150) |
 

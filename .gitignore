@@ -11,7 +11,7 @@ publish*/
 
 ## Runtime
 spike-run.log
-shot*.png
+*.png
 
 ## OS
 Thumbs.db
@@ -22,4 +22,5 @@ desktop.ini
 .vs/
 .idea/
 *.DotSettings.user
+
 
