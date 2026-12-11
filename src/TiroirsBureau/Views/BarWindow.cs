@@ -28,6 +28,7 @@ public sealed class BarWindow : Window
     private bool _compact;
     private double _dragOffsetX;
     private double _dragOffsetY;
+    private TrayIcon? _tray;
 
     public BarWindow(Layout layout)
     {
@@ -48,7 +49,32 @@ public sealed class BarWindow : Window
 
         Rebuild(centerIfNeeded: true);
 
-        Loaded += (_, _) => _layer.Attach();
+        Loaded += (_, _) =>
+        {
+            _layer.Attach();
+
+            _tray = new TrayIcon(
+                new System.Windows.Interop.WindowInteropHelper(this).Handle,
+                ToggleVisibility,
+                () =>
+                {
+                    Show();
+                    Quit();
+                });
+        };
+
+        Closed += (_, _) =>
+        {
+            _tray?.Dispose();
+            _tray = null;
+        };
+    }
+
+    /// <summary>Affiche ou masque complètement la bande (via l'icône de notification).</summary>
+    public void ToggleVisibility()
+    {
+        if (IsVisible) Hide();
+        else Show();
     }
 
     public void SetCompact(bool compact)
@@ -107,6 +133,7 @@ public sealed class BarWindow : Window
         {
             content.Children.Add(VerticalRule());
             content.Children.Add(Chip("Tiroir", App.CreateZone, glyph: "\uE710"));
+            content.Children.Add(Chip("Rechercher", ShowSearch, glyph: "\uE721"));
             content.Children.Add(Chip("Personnaliser", ShowGlobalOptions, glyph: "\uE790"));
             content.Children.Add(Chip("Rangement", ShowArrangeMenu, glyph: "\uE8A9"));
             content.Children.Add(Chip("Configurations", ShowPresetMenu, glyph: "\uE74E"));
@@ -134,6 +161,12 @@ public sealed class BarWindow : Window
     }
 
     // ------------------------------------------------------------- actions
+
+    private void ShowSearch()
+    {
+        ClosePopup();
+        new SearchWindow().ShowDialog();
+    }
 
     private void Quit()
     {
@@ -168,7 +201,6 @@ public sealed class BarWindow : Window
         var panel = new StackPanel();
 
         panel.Children.Add(MenuTitle("Configurations"));
-
         panel.Children.Add(MenuItem("＋  Enregistrer la disposition…", () =>
         {
             ClosePopup();
@@ -454,20 +486,17 @@ public sealed class BarWindow : Window
 
         if (!string.IsNullOrEmpty(glyph))
         {
-            // Segoe MDL2 : glyphes monochromes, rendus de façon fiable
-            // (les emojis couleur sortaient en carrés vides).
+            // Icône seule : le libellé apparaît au survol.
             row.Children.Add(new TextBlock
             {
                 Text = glyph,
                 FontFamily = new FontFamily("Segoe MDL2 Assets"),
-                FontSize = 12,
+                FontSize = 13,
                 Foreground = brush,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 7, 0)
+                VerticalAlignment = VerticalAlignment.Center
             });
         }
-
-        if (!string.IsNullOrEmpty(text))
+        else
         {
             row.Children.Add(new TextBlock
             {
@@ -481,13 +510,18 @@ public sealed class BarWindow : Window
         var chip = new Border
         {
             CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(10, 5, 10, 5),
-            Margin = new Thickness(0, 0, 5, 0),
+            Padding = new Thickness(11, 6, 11, 6),
+            Margin = new Thickness(0, 0, 3, 0),
             Cursor = Cursors.Hand,
             Background = Brushes.Transparent,
             Child = row,
-            Tag = NoDrag
+            Tag = NoDrag,
+            ToolTip = string.IsNullOrEmpty(glyph) ? null : text
         };
+
+        ToolTipService.SetInitialShowDelay(chip, 120);
+        ToolTipService.SetBetweenShowDelay(chip, 60);
+        ToolTipService.SetShowDuration(chip, 8000);
 
         chip.MouseEnter += (_, _) => chip.Background = ColorUtil.Brush("#FFFFFF", 0.10);
         chip.MouseLeave += (_, _) => chip.Background = Brushes.Transparent;

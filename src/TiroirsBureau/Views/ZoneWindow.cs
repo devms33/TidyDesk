@@ -52,6 +52,12 @@ public sealed class ZoneWindow : Window
     private double _dragStartY;
     private IReadOnlyDictionary<ZoneConfig, Point>? _magnetSnapshot;
 
+    private ItemConfig? _pressItem;
+    private ItemConfig? _dragItem;
+    private Point _pressPoint;
+    private bool _pressing;
+    private string _itemsFingerprint = "";
+
     [Flags]
     private enum Edges
     {
@@ -266,6 +272,75 @@ public sealed class ZoneWindow : Window
             _layer.Attach();
             EnableNativeDrop();
         };
+
+        MouseMove += OnWindowMouseMove;
+        MouseLeftButtonUp += OnWindowMouseUp;
+    }
+
+    // ------------------------------------------------------------- glisser entre tiroirs
+
+    private void OnWindowMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_pressing || _pressItem is null || _dragItem is not null) return;
+
+        Point position = e.GetPosition(this);
+
+        if (Math.Abs(position.X - _pressPoint.X) < 8 && Math.Abs(position.Y - _pressPoint.Y) < 8)
+            return;
+
+        _dragItem = _pressItem;
+        Cursor = Cursors.SizeAll;
+        CaptureMouse();
+    }
+
+    private void OnWindowMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        _pressing = false;
+        _pressItem = null;
+
+        if (_dragItem is null) return;
+
+        ItemConfig dragged = _dragItem;
+        _dragItem = null;
+
+        ReleaseMouseCapture();
+        Cursor = Cursors.Arrow;
+
+        try
+        {
+            Point screen = PointToScreen(e.GetPosition(this));
+            IntPtr hwnd = Native.WindowFromPoint(new Native.POINT
+            {
+                X = (int)screen.X,
+                Y = (int)screen.Y
+            });
+
+            ZoneWindow? target = App.ZoneWindowAt(hwnd);
+
+            if (target is null || ReferenceEquals(target, this)) return;
+
+            target.AcceptDrop(dragged);
+
+            _zone.Items.Remove(dragged);
+            RefreshItems();
+            Save();
+        }
+        catch
+        {
+            // un dépôt raté ne doit rien casser
+        }
+    }
+
+    /// <summary>Reçoit une icône glissée depuis un autre tiroir.</summary>
+    public void AcceptDrop(ItemConfig item)
+    {
+        if (_zone.Items.Any(i => i.Path.Equals(item.Path, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        _zone.Items.Add(item);
+        RefreshItems();
+        AutoGrow();
+        Save();
     }
 
     /// <summary>
@@ -439,7 +514,17 @@ public sealed class ZoneWindow : Window
         }
 
         PopulatePanel(_itemsPanel);
+        _itemsFingerprint = Fingerprint();
     }
+
+    /// <summary>
+    /// Empreinte du contenu : si seule la couleur change, on n'a aucune raison
+    /// de reconstruire les tuiles (et donc de réextraire les icônes).
+    /// </summary>
+    private string Fingerprint() =>
+        $"{_zone.Layout.Mode}|{_zone.Layout.Align}|{_zone.Layout.IconSize}|" +
+        $"{_zone.Layout.Gap}|{_zone.Layout.Padding}|" +
+        string.Join(';', _zone.Items.Select(i => i.Path));
 
     private void PopulatePanel(Panel panel)
     {
@@ -468,7 +553,7 @@ public sealed class ZoneWindow : Window
         try
         {
             if (File.Exists(item.Path) || System.IO.Directory.Exists(item.Path))
-                icon = IconExtractor.Get(item.Path, (int)Math.Round(iconSize * 1.5));
+                icon = IconCache.Get(item.Path, (int)Math.Round(iconSize * 1.5));
         }
         catch
         {
@@ -540,12 +625,23 @@ public sealed class ZoneWindow : Window
             ShowItemMenu(item);
         };
 
+        // Suivi de l'appui : sert à détecter un glissement vers un autre tiroir.
+        tile.MouseLeftButtonDown += (_, e) =>
+        {
+            if (IsDescendantOf(e.OriginalSource, text)) return;
+
+            _pressItem = item;
+            _pressPoint = e.GetPosition(this);
+            _pressing = true;
+        };
+
         DateTime lastTileClick = DateTime.MinValue;
 
         if (_layout.Settings.Activation == "single")
         {
             tile.MouseLeftButtonUp += (_, e) =>
             {
+                if (_dragItem is not null) return;
                 if (IsDescendantOf(e.OriginalSource, text)) return;
                 e.Handled = true;
                 Launch(item);
@@ -555,6 +651,7 @@ public sealed class ZoneWindow : Window
         {
             tile.MouseLeftButtonDown += (_, e) =>
             {
+                if (_dragItem is not null) return;
                 if (IsDescendantOf(e.OriginalSource, text)) return;
 
                 DateTime now = DateTime.UtcNow;
@@ -1153,7 +1250,7 @@ public sealed class ZoneWindow : Window
         FrameworkElement BuildRow(DesktopEntry shortcut)
         {
             BitmapSource? icon = null;
-            try { icon = IconExtractor.Get(shortcut.Path, 28); } catch { }
+            try { icon = IconCache.Get(shortcut.Path, 28); } catch { }
 
             var content = new StackPanel { Orientation = Orientation.Horizontal };
 
@@ -1364,7 +1461,11 @@ public sealed class ZoneWindow : Window
         _title.Text = _zone.Title.ToUpperInvariant();
         Title = _zone.Title;
         ApplyStyle();
-        RefreshItems();
+
+        // Reconstruire les tuiles uniquement si le contenu a changé.
+        if (Fingerprint() != _itemsFingerprint)
+            RefreshItems();
+
         if (!_zone.Collapsed) _zone.Height = Height;
         Save();
     }

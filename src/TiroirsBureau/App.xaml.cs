@@ -203,6 +203,27 @@ public partial class App : Application
 
     public static void LoadPreset(string name)
     {
+        // On ne remplace jamais une disposition sans proposer de la garder.
+        int choice = ChoiceDialog.Ask(
+            $"Charger « {name} »",
+            "La disposition actuelle va être remplacée.\nTu peux l'enregistrer d'abord.",
+            "Annuler",
+            "Remplacer",
+            "Enregistrer puis charger");
+
+        if (choice < 0 || choice == 0) return;
+
+        if (choice == 2)
+        {
+            string? saveAs = TextPromptDialog.Ask(
+                "Enregistrer la disposition actuelle",
+                "Nom de la configuration à conserver :",
+                DateTime.Now.ToString("dd/MM HH'h'mm"));
+
+            if (saveAs is not null)
+                LayoutStore.SavePreset(saveAs, _layout);
+        }
+
         Layout? preset = LayoutStore.LoadPreset(name);
         if (preset is null) return;
 
@@ -238,6 +259,18 @@ public partial class App : Application
     public static Layout CurrentLayout => _layout;
 
     public static void SetBarCompact(bool compact) => _bar?.SetCompact(compact);
+
+    /// <summary>Retrouve un tiroir à partir de son handle (glisser-déposer).</summary>
+    public static ZoneWindow? ZoneWindowAt(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero) return null;
+
+        foreach (ZoneWindow window in Windows)
+            if (new System.Windows.Interop.WindowInteropHelper(window).Handle == hwnd)
+                return window;
+
+        return null;
+    }
 
     // ------------------------------------------------------------- aimant
 
