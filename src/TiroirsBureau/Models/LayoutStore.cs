@@ -60,6 +60,80 @@ public static class LayoutStore
         return fresh;
     }
 
+    // ------------------------------------------------------------- configurations
+
+    public static string PresetDirectory => Path.Combine(Directory, "presets");
+
+    public static IReadOnlyList<string> ListPresets()
+    {
+        try
+        {
+            if (!System.IO.Directory.Exists(PresetDirectory)) return Array.Empty<string>();
+
+            return System.IO.Directory
+                .GetFiles(PresetDirectory, "*.json")
+                .Select(Path.GetFileNameWithoutExtension)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n!)
+                .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        }
+        catch
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    public static bool SavePreset(string name, Layout layout)
+    {
+        try
+        {
+            string safe = Sanitize(name);
+            if (string.IsNullOrWhiteSpace(safe)) return false;
+
+            System.IO.Directory.CreateDirectory(PresetDirectory);
+            File.WriteAllText(Path.Combine(PresetDirectory, safe + ".json"),
+                JsonSerializer.Serialize(layout, Options));
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static Layout? LoadPreset(string name)
+    {
+        try
+        {
+            string file = Path.Combine(PresetDirectory, Sanitize(name) + ".json");
+            if (!File.Exists(file)) return null;
+
+            Layout? layout = JsonSerializer.Deserialize<Layout>(File.ReadAllText(file), Options);
+            return layout is { Zones.Count: > 0 } ? layout : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static void DeletePreset(string name)
+    {
+        try
+        {
+            string file = Path.Combine(PresetDirectory, Sanitize(name) + ".json");
+            if (File.Exists(file)) File.Delete(file);
+        }
+        catch
+        {
+            // sans importance
+        }
+    }
+
+    private static string Sanitize(string name) =>
+        string.Concat(name.Trim().Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
+
     private static void TryBackupBroken()
     {
         try

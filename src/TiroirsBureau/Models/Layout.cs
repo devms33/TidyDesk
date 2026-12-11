@@ -23,6 +23,9 @@ public sealed class AppSettings
 
     /// <summary>Déplacer un tiroir déplace tout le groupe.</summary>
     public bool MagnetAll { get; set; }
+
+    /// <summary>Lancer automatiquement avec Windows.</summary>
+    public bool StartWithWindows { get; set; } = true;
 }
 
 public sealed class ZoneConfig

@@ -90,7 +90,11 @@ public sealed class ConfirmDialog : Window
 
         dialog.MouseLeftButtonDown += (_, e) =>
         {
-            if (e.ButtonState == MouseButtonState.Pressed) dialog.DragMove();
+            // DragMove capture la souris et avale le clic : il ne doit
+            // s'appliquer qu'au fond, jamais sur un bouton.
+            if (e.ButtonState != MouseButtonState.Pressed) return;
+            if (IsNoDrag(e.OriginalSource)) return;
+            dialog.DragMove();
         };
 
         dialog.PreviewKeyDown += (_, e) =>
@@ -100,6 +104,25 @@ public sealed class ConfirmDialog : Window
 
         dialog.ShowDialog();
         return confirmed;
+    }
+
+    private static bool IsNoDrag(object? source)
+    {
+        var current = source as DependencyObject;
+
+        while (current is not null)
+        {
+            if (current is FrameworkElement { Tag: string tag } && tag == "nodrag")
+                return true;
+
+            if (current is Window) return false;
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return false;
     }
 
     private static UIElement Button(string text, bool primary, Action onClick, bool danger = false)
@@ -127,7 +150,8 @@ public sealed class ConfirmDialog : Window
             Margin = new Thickness(8, 0, 0, 0),
             Background = background,
             Cursor = Cursors.Hand,
-            Child = label
+            Child = label,
+            Tag = "nodrag"
         };
 
         button.MouseLeftButtonUp += (_, e) =>

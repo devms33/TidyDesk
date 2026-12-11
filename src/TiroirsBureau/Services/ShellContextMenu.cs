@@ -143,6 +143,43 @@ internal static class ShellContextMenu
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr hWnd);
+
+    /// <summary>
+    /// Un menu contextuel n'accepte les clics que si sa fenêtre propriétaire
+    /// est au premier plan. Sinon le premier clic le referme sans rien choisir.
+    /// On force donc le premier plan, y compris quand Windows le refuse.
+    /// </summary>
+    private static void ForceForeground(IntPtr hwnd)
+    {
+        if (GetForegroundWindow() == hwnd) return;
+
+        uint foregroundThread = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        uint ourThread = GetCurrentThreadId();
+
+        if (foregroundThread != ourThread)
+            AttachThreadInput(ourThread, foregroundThread, true);
+
+        SetForegroundWindow(hwnd);
+        SetFocus(hwnd);
+
+        if (foregroundThread != ourThread)
+            AttachThreadInput(ourThread, foregroundThread, false);
+    }
+
+    [DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
     [DllImport("user32.dll")]
@@ -240,7 +277,8 @@ internal static class ShellContextMenu
             Log("menu construit");
 
             GetCursorPos(out POINT pt);
-            SetForegroundWindow(ownerHwnd);
+            ForceForeground(ownerHwnd);
+            Log($"foreground ok={GetForegroundWindow() == ownerHwnd}");
 
             Log("track...");
             int command = TrackPopupMenuEx(hMenu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_LEFTALIGN | TPM_TOPALIGN,

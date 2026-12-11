@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -10,7 +10,7 @@ namespace TiroirsBureau.Views;
 
 /// <summary>
 /// Bande de gestion posée en haut du bureau. Elle pilote l'ensemble des
-/// tiroirs : création, personnalisation globale, rangement, icônes, sortie.
+/// tiroirs. En mode réduit, elle ne garde que le nom et « Basculer ».
 /// </summary>
 public sealed class BarWindow : Window
 {
@@ -21,6 +21,7 @@ public sealed class BarWindow : Window
 
     private Popup? _popup;
     private bool _dragging;
+    private bool _compact;
     private double _dragOffsetX;
     private double _dragOffsetY;
 
@@ -40,22 +41,40 @@ public sealed class BarWindow : Window
         UseLayoutRounding = true;
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
 
+        Top = layout.Settings.BarY;
+
+        Rebuild(centerIfNeeded: true);
+
+        Loaded += (_, _) => _layer.Attach();
+    }
+
+    public void SetCompact(bool compact)
+    {
+        if (_compact == compact) return;
+
+        _compact = compact;
+        Rebuild(centerIfNeeded: false);
+    }
+
+    private void Rebuild(bool centerIfNeeded)
+    {
         FrameworkElement bar = BuildBar();
 
         bar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+
         double width = bar.DesiredSize.Width > 10 ? Math.Ceiling(bar.DesiredSize.Width) : 660;
         double height = bar.DesiredSize.Height > 10 ? Math.Ceiling(bar.DesiredSize.Height) : 46;
 
+        Content = bar;
         Width = width;
         Height = height;
-        Top = layout.Settings.BarY;
-        Left = layout.Settings.BarX >= 0
-            ? layout.Settings.BarX
-            : Math.Max(0, (SystemParameters.PrimaryScreenWidth - width) / 2);
 
-        Content = bar;
+        double maxLeft = Math.Max(0, SystemParameters.PrimaryScreenWidth - width);
+        double desired = centerIfNeeded
+            ? (_layout.Settings.BarX < 0 ? maxLeft / 2 : _layout.Settings.BarX)
+            : (double.IsNaN(Left) ? maxLeft / 2 : Left);
 
-        Loaded += (_, _) => _layer.Attach();
+        Left = Math.Clamp(desired, 0, maxLeft);
     }
 
     private FrameworkElement BuildBar()
@@ -68,17 +87,23 @@ public sealed class BarWindow : Window
 
         content.Children.Add(Dot());
         content.Children.Add(Brand());
-        content.Children.Add(VerticalRule());
 
-        content.Children.Add(Chip("＋  Tiroir", App.CreateZone));
-        content.Children.Add(Chip("🎨  Tout personnaliser", ShowGlobalOptions));
-        content.Children.Add(Chip("▤  Ranger", () => Tile(vertical: false)));
-        content.Children.Add(Chip("▥  Ranger", () => Tile(vertical: true)));
-        content.Children.Add(Chip("👁  Icônes Windows", App.ToggleNativeIcons));
-        content.Children.Add(Chip("↺  Défaut", ResetAll));
-
-        content.Children.Add(VerticalRule());
-        content.Children.Add(Chip("✕", Quit, danger: true));
+        if (_compact)
+        {
+            content.Children.Add(VerticalRule());
+            content.Children.Add(Chip("Basculer", App.ToggleNativeIcons));
+        }
+        else
+        {
+            content.Children.Add(VerticalRule());
+            content.Children.Add(Chip("+ Tiroir", App.CreateZone));
+            content.Children.Add(Chip("Personnaliser", ShowGlobalOptions));
+            content.Children.Add(Chip("Rangement", ShowArrangeMenu));
+            content.Children.Add(Chip("Configurations", ShowPresetMenu));
+            content.Children.Add(Chip("Icônes Windows", App.ToggleNativeIcons));
+            content.Children.Add(VerticalRule());
+            content.Children.Add(Chip("X", Quit, danger: true));
+        }
 
         var frame = new Border
         {
@@ -99,35 +124,6 @@ public sealed class BarWindow : Window
 
     // ------------------------------------------------------------- actions
 
-    private static void Log(string message)
-    {
-        try
-        {
-            System.IO.Directory.CreateDirectory(Models.LayoutStore.Directory);
-            System.IO.File.AppendAllText(
-                System.IO.Path.Combine(Models.LayoutStore.Directory, "bar.log"),
-                $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}");
-        }
-        catch { }
-    }
-
-    private void Tile(bool vertical)
-    {
-        Services.ScreenLayout.Tile(_layout.Zones.ToList(), vertical, App.BarBottom + 40);
-        App.ApplyLayout();
-    }
-
-    private void ResetAll()
-    {
-        if (!ConfirmDialog.Ask(
-                "Réinitialiser",
-                "Tous les tiroirs, positions et réglages seront remplacés par la disposition d'origine.\n\nLes fichiers du bureau ne sont pas touchés.",
-                "Réinitialiser"))
-            return;
-
-        App.ResetLayout();
-    }
-
     private void Quit()
     {
         if (!ConfirmDialog.Ask(
@@ -137,6 +133,245 @@ public sealed class BarWindow : Window
             return;
 
         Application.Current.Shutdown();
+    }
+
+    // ------------------------------------------------------------- menus
+
+    private void ShowArrangeMenu()
+    {
+        var panel = new StackPanel();
+
+        panel.Children.Add(MenuTitle("Rangement"));
+        panel.Children.Add(MenuItem("Lignes", () => App.Arrange(ArrangeMode.Rows)));
+        panel.Children.Add(MenuItem("Colonnes", () => App.Arrange(ArrangeMode.Columns)));
+        panel.Children.Add(MenuSeparator());
+        panel.Children.Add(MenuItem("Centrer en haut", () => App.Arrange(ArrangeMode.Top)));
+        panel.Children.Add(MenuItem("Centrer au centre", () => App.Arrange(ArrangeMode.Middle)));
+        panel.Children.Add(MenuItem("Centrer en bas", () => App.Arrange(ArrangeMode.Bottom)));
+
+        OpenPopup(panel, 190);
+    }
+
+    private void ShowPresetMenu()
+    {
+        var panel = new StackPanel();
+
+        panel.Children.Add(MenuTitle("Configurations"));
+
+        panel.Children.Add(MenuItem("＋  Enregistrer la disposition…", () =>
+        {
+            ClosePopup();
+
+            string? name = TextPromptDialog.Ask(
+                "Enregistrer la configuration",
+                "Donne un nom à cette disposition pour la retrouver plus tard.",
+                DateTime.Now.ToString("dd/MM HH'h'mm"));
+
+            if (name is null) return;
+
+            LayoutStore.SavePreset(name, _layout);
+            ShowPresetMenu();
+        }));
+
+        IReadOnlyList<string> presets = LayoutStore.ListPresets();
+
+        if (presets.Count == 0)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Aucune configuration enregistrée.",
+                FontSize = 11.5,
+                Foreground = ColorUtil.Brush("#FFFFFF", 0.45),
+                Margin = new Thickness(8, 8, 8, 4),
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        foreach (string preset in presets)
+        {
+            string name = preset;
+
+            var row = new Grid { Margin = new Thickness(0, 1, 0, 1) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var load = MenuItem(name, () =>
+            {
+                ClosePopup();
+                App.LoadPreset(name);
+            });
+
+            var delete = MenuItem("✕", () =>
+            {
+                if (!ConfirmDialog.Ask("Supprimer la configuration", $"Supprimer « {name} » ?", "Supprimer"))
+                    return;
+
+                LayoutStore.DeletePreset(name);
+                ClosePopup();
+                ShowPresetMenu();
+            }, danger: true);
+
+            Grid.SetColumn(load, 0);
+            Grid.SetColumn(delete, 1);
+            row.Children.Add(load);
+            row.Children.Add(delete);
+
+            panel.Children.Add(row);
+        }
+
+        OpenPopup(panel, 250);
+    }
+
+    private static TextBlock MenuTitle(string text) => new()
+    {
+        Text = text.ToUpperInvariant(),
+        FontSize = 10,
+        FontWeight = FontWeights.Bold,
+        Foreground = ColorUtil.Brush("#A6E3A1", 0.9),
+        Margin = new Thickness(8, 4, 8, 8)
+    };
+
+    private static Border MenuSeparator() => new()
+    {
+        Height = 1,
+        Margin = new Thickness(4, 6, 4, 6),
+        Background = ColorUtil.Brush("#FFFFFF", 0.10)
+    };
+
+    private UIElement MenuItem(string text, Action onClick, bool danger = false)
+    {
+        var label = new TextBlock
+        {
+            Text = text,
+            FontSize = 12,
+            Foreground = danger
+                ? ColorUtil.Brush("#F38BA8", 0.95)
+                : ColorUtil.Brush("#FFFFFF", 0.88)
+        };
+
+        var item = new Border
+        {
+            CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(9, 6, 9, 6),
+            Cursor = Cursors.Hand,
+            Background = Brushes.Transparent,
+            Child = label,
+            Tag = NoDrag
+        };
+
+        item.MouseEnter += (_, _) => item.Background = ColorUtil.Brush("#FFFFFF", 0.10);
+        item.MouseLeave += (_, _) => item.Background = Brushes.Transparent;
+        item.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            onClick();
+        };
+
+        return item;
+    }
+
+    private void OpenPopup(FrameworkElement content, double width)
+    {
+        ClosePopup();
+
+        _popup = new Popup
+        {
+            Child = new Border
+            {
+                Width = width,
+                Padding = new Thickness(8),
+                CornerRadius = new CornerRadius(12),
+                Background = ColorUtil.Brush("#111119", 0.98),
+                BorderBrush = ColorUtil.Brush("#FFFFFF", 0.12),
+                BorderThickness = new Thickness(1),
+                Child = content
+            },
+            PlacementTarget = this,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            VerticalOffset = 8
+        };
+
+        _popup.IsOpen = true;
+    }
+
+    private void ClosePopup()
+    {
+        if (_popup is null) return;
+
+        _popup.IsOpen = false;
+        _popup = null;
+    }
+
+    private void ShowGlobalOptions()
+    {
+        if (_popup is { IsOpen: true })
+        {
+            ClosePopup();
+            return;
+        }
+
+        List<ZoneConfig> zones = _layout.Zones.ToList();
+        if (zones.Count == 0) return;
+
+        _layer.SetNoActivate(false);
+
+        var panel = new OptionsPanel(
+            _layout,
+            zones,
+            single: false,
+            apply: () =>
+            {
+                App.ApplyLayout();
+                LayoutStore.Save(_layout);
+            },
+            reset: () =>
+            {
+                ClosePopup();
+
+                if (!ConfirmDialog.Ask(
+                        "Réinitialiser",
+                        "Tous les tiroirs et réglages seront remplacés par la disposition d'origine.\n\nLes fichiers du bureau ne sont pas touchés.",
+                        "Réinitialiser"))
+                    return;
+
+                App.ResetLayout();
+            });
+
+        var scroll = new ScrollViewer
+        {
+            Content = panel,
+            MaxHeight = 560,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+
+        _popup = new Popup
+        {
+            Child = new Border
+            {
+                Width = 310,
+                Padding = new Thickness(12),
+                CornerRadius = new CornerRadius(12),
+                Background = ColorUtil.Brush("#111119", 0.98),
+                BorderBrush = ColorUtil.Brush("#FFFFFF", 0.12),
+                BorderThickness = new Thickness(1),
+                Child = scroll
+            },
+            PlacementTarget = this,
+            Placement = PlacementMode.Bottom,
+            StaysOpen = false,
+            AllowsTransparency = true,
+            VerticalOffset = 8
+        };
+
+        _popup.Closed += (_, _) =>
+        {
+            _layer.SetNoActivate(true);
+            _popup = null;
+        };
+
+        _popup.IsOpen = true;
     }
 
     // ------------------------------------------------------------- éléments
@@ -276,66 +511,5 @@ public sealed class BarWindow : Window
         _layout.Settings.BarY = Top;
         LayoutStore.Save(_layout);
     }
-
-    // ------------------------------------------------------------- global
-
-    private void ShowGlobalOptions()
-    {
-        if (_popup is { IsOpen: true })
-        {
-            _popup.IsOpen = false;
-            return;
-        }
-
-        List<ZoneConfig> zones = _layout.Zones.ToList();
-        if (zones.Count == 0) return;
-
-        _layer.SetNoActivate(false);
-
-        var panel = new OptionsPanel(
-            _layout,
-            zones,
-            single: false,
-            apply: () =>
-            {
-                App.ApplyLayout();
-                LayoutStore.Save(_layout);
-            });
-
-        var body = new Border
-        {
-            Width = 310,
-            Padding = new Thickness(12),
-            CornerRadius = new CornerRadius(12),
-            Background = ColorUtil.Brush("#111119", 0.98),
-            BorderBrush = ColorUtil.Brush("#FFFFFF", 0.12),
-            BorderThickness = new Thickness(1),
-            Child = new ScrollViewer
-            {
-                Content = panel,
-                MaxHeight = 560,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-            }
-        };
-
-        _popup = new Popup
-        {
-            Child = body,
-            PlacementTarget = this,
-            Placement = PlacementMode.Bottom,
-            StaysOpen = false,
-            AllowsTransparency = true,
-            VerticalOffset = 8
-        };
-
-        _popup.Closed += (_, _) =>
-        {
-            _layer.SetNoActivate(true);
-            _popup = null;
-        };
-
-        _popup.IsOpen = true;
-    }
 }
-
 

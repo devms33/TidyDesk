@@ -98,7 +98,9 @@ public sealed class AboutWindow : Window
 
         MouseLeftButtonDown += (_, e) =>
         {
-            if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+            if (e.ButtonState != MouseButtonState.Pressed) return;
+            if (IsNoDrag(e.OriginalSource)) return;
+            DragMove();
         };
 
         PreviewKeyDown += (_, e) =>
@@ -166,7 +168,8 @@ public sealed class AboutWindow : Window
             Background = primary
                 ? ColorUtil.Brush("#A6E3A1")
                 : ColorUtil.Brush("#FFFFFF", 0.08),
-            Child = label
+            Child = label,
+            Tag = "nodrag"
         };
 
         button.MouseLeftButtonUp += (_, e) =>
@@ -184,5 +187,24 @@ public sealed class AboutWindow : Window
         };
 
         return button;
+    }
+
+    private static bool IsNoDrag(object? source)
+    {
+        var current = source as DependencyObject;
+
+        while (current is not null)
+        {
+            if (current is FrameworkElement { Tag: string tag } && tag == "nodrag")
+                return true;
+
+            if (current is Window) return false;
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return false;
     }
 }

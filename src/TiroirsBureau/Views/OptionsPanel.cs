@@ -19,6 +19,7 @@ public sealed class OptionsPanel : StackPanel
     private readonly Action? _addIcons;
     private readonly Action? _deleteZone;
     private readonly Action<string>? _rename;
+    private readonly Action? _reset;
 
     public OptionsPanel(
         Layout layout,
@@ -27,7 +28,8 @@ public sealed class OptionsPanel : StackPanel
         Action apply,
         Action? addIcons = null,
         Action? deleteZone = null,
-        Action<string>? rename = null)
+        Action<string>? rename = null,
+        Action? reset = null)
     {
         _layout = layout;
         _zones = zones;
@@ -36,6 +38,7 @@ public sealed class OptionsPanel : StackPanel
         _addIcons = addIcons;
         _deleteZone = deleteZone;
         _rename = rename;
+        _reset = reset;
 
         Build();
     }
@@ -82,6 +85,13 @@ public sealed class OptionsPanel : StackPanel
             Swatch("#89B4FA"), Swatch("#CBA6F7"), Swatch("#A6E3A1"),
             Swatch("#F9E2AF"), Swatch("#FAB387"), Swatch("#F38BA8"),
             Swatch("#94E2D5"), Swatch("#F5C2E7")));
+
+        Children.Add(Label("Couleur du fond"));
+        Children.Add(Row(
+            BackgroundSwatch("#101018"), BackgroundSwatch("#181822"),
+            BackgroundSwatch("#101820"), BackgroundSwatch("#1A1420"),
+            BackgroundSwatch("#12201A"), BackgroundSwatch("#201612"),
+            BackgroundSwatch("#1E1020"), BackgroundSwatch("#0A0A0F")));
 
         Children.Add(Label("Disposition"));
         Children.Add(Row(
@@ -150,6 +160,9 @@ public sealed class OptionsPanel : StackPanel
 
         if (_single && _deleteZone is not null)
             Children.Add(FullButton("Supprimer ce tiroir", _deleteZone, danger: true));
+
+        if (_reset is not null)
+            Children.Add(FullButton("Réinitialiser la disposition", _reset, danger: true));
     }
 
     // ------------------------------------------------------------- réglages
@@ -254,6 +267,35 @@ public sealed class OptionsPanel : StackPanel
         };
 
         return chip;
+    }
+
+    private UIElement BackgroundSwatch(string hex)
+    {
+        bool active = _zones.All(z =>
+            string.Equals(z.Style.Background, hex, StringComparison.OrdinalIgnoreCase));
+
+        var swatch = new Border
+        {
+            Width = 22,
+            Height = 22,
+            CornerRadius = new CornerRadius(11),
+            Margin = new Thickness(0, 0, 6, 6),
+            Background = ColorUtil.Brush(hex),
+            Cursor = Cursors.Hand,
+            BorderThickness = new Thickness(2),
+            BorderBrush = active
+                ? ColorUtil.Brush("#FFFFFF", 0.9)
+                : ColorUtil.Brush("#000000", 0.0)
+        };
+
+        swatch.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            foreach (ZoneConfig zone in _zones) zone.Style.Background = hex;
+            Commit();
+        };
+
+        return swatch;
     }
 
     private UIElement Swatch(string hex)

@@ -6,6 +6,15 @@ using TiroirsBureau.Views;
 
 namespace TiroirsBureau;
 
+public enum ArrangeMode
+{
+    Rows,
+    Columns,
+    Top,
+    Middle,
+    Bottom
+}
+
 public partial class App : Application
 {
     private static readonly List<ZoneWindow> Windows = new();
@@ -40,6 +49,9 @@ public partial class App : Application
 
         if (_layout.Settings.HideNativeIcons)
             DesktopIcons.Hide();
+
+        // Démarrage avec Windows : idempotent, écrit la clé Run si nécessaire.
+        Autostart.Set(_layout.Settings.StartWithWindows);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -94,21 +106,7 @@ public partial class App : Application
 
     public static void ResetLayout()
     {
-        foreach (ZoneWindow window in Windows.ToList())
-        {
-            Windows.Remove(window);
-            window.Close();
-        }
-
-        _layout = LayoutStore.Reset();
-
-        if (_layout.Zones.Count == 0)
-            _layout.Zones.Add(NewZone());
-
-        foreach (ZoneConfig zone in _layout.Zones.ToList())
-            OpenZone(zone);
-
-        LayoutStore.Save(_layout);
+        SwapLayout(LayoutStore.Reset());
     }
 
     /// <summary>Réapplique le modèle à toutes les fenêtres (après un réglage global).</summary>
@@ -119,6 +117,85 @@ public partial class App : Application
 
         LayoutStore.Save(_layout);
     }
+
+    // ------------------------------------------------------------- rangement
+
+    public static void Arrange(ArrangeMode mode)
+    {
+        List<ZoneConfig> zones = _layout.Zones.ToList();
+        if (zones.Count == 0) return;
+
+        if (mode is ArrangeMode.Rows or ArrangeMode.Columns)
+        {
+            ScreenLayout.Tile(zones, mode == ArrangeMode.Columns, BarBottom + 40);
+            ApplyLayout();
+            return;
+        }
+
+        double minX = zones.Min(z => z.X);
+        double minY = zones.Min(z => z.Y);
+        double width = zones.Max(z => z.X + z.Width) - minX;
+        double height = zones.Max(z => z.Y + (z.Collapsed ? 38 : z.Height)) - minY;
+
+        double targetY = mode switch
+        {
+            ArrangeMode.Top => BarBottom + 40,
+            ArrangeMode.Bottom => Math.Max(BarBottom + 40, SystemParameters.PrimaryScreenHeight - height - 60),
+            _ => Math.Max(BarBottom + 40, (SystemParameters.PrimaryScreenHeight - height) / 2)
+        };
+
+        double targetX = Math.Max(24, (SystemParameters.PrimaryScreenWidth - width) / 2);
+        double dx = targetX - minX;
+        double dy = targetY - minY;
+
+        foreach (ZoneConfig zone in zones)
+        {
+            zone.X = Math.Round((zone.X + dx) / ScreenLayout.GridSize) * ScreenLayout.GridSize;
+            zone.Y = Math.Round((zone.Y + dy) / ScreenLayout.GridSize) * ScreenLayout.GridSize;
+        }
+
+        ApplyLayout();
+    }
+
+    // ------------------------------------------------------------- configurations
+
+    public static void LoadPreset(string name)
+    {
+        Layout? preset = LayoutStore.LoadPreset(name);
+        if (preset is null) return;
+
+        // Les réglages propres à la machine restent à l'utilisateur.
+        preset.Settings.BarX = _layout.Settings.BarX;
+        preset.Settings.BarY = _layout.Settings.BarY;
+        preset.Settings.StartWithWindows = _layout.Settings.StartWithWindows;
+        preset.Settings.HideNativeIcons = _layout.Settings.HideNativeIcons;
+        preset.Settings.MagnetAll = _layout.Settings.MagnetAll;
+
+        SwapLayout(preset);
+    }
+
+    public static void SwapLayout(Layout next)
+    {
+        foreach (ZoneWindow window in Windows.ToList())
+        {
+            Windows.Remove(window);
+            window.Close();
+        }
+
+        _layout = next;
+
+        if (_layout.Zones.Count == 0)
+            _layout.Zones.Add(NewZone());
+
+        foreach (ZoneConfig zone in _layout.Zones.ToList())
+            OpenZone(zone);
+
+        LayoutStore.Save(_layout);
+    }
+
+    public static Layout CurrentLayout => _layout;
+
+    public static void SetBarCompact(bool compact) => _bar?.SetCompact(compact);
 
     // ------------------------------------------------------------- aimant
 
@@ -172,11 +249,13 @@ public partial class App : Application
         {
             Interop.Native.ToggleDesktopIcons();
             SetZonesVisible(false);
+            SetBarCompact(true);
         }
         else
         {
             DesktopIcons.Hide();
             SetZonesVisible(true);
+            SetBarCompact(false);
         }
     }
 
