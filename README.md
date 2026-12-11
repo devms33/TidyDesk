@@ -1,132 +1,151 @@
 # TidyDesk
 
-Ranger le bureau Windows comme on range un écran Android : des **tiroirs** (zones)
-avec un titre, une couleur, un fond, dans lesquels on range ses raccourcis.
+**Range ton bureau Windows comme un écran Android.**
 
-> **État : v0.1 fonctionnelle.** La couche bureau est validée
-> ([`spike/RESULTS.md`](spike/RESULTS.md)) et l'application tourne.
-> Reste à faire : installeur, tray, multi-écran.
+Des tiroirs flottants, avec un titre, une couleur et un fond, dans lesquels tu
+glisses tes raccourcis. Le bureau reste un bureau — mais il devient lisible.
 
-## Empreinte mémoire
-
-| Version | Working set | Mémoire privée |
-|---|---|---|
-| Premier prototype (canevas plein écran + ombre) | 152 Mo | ~98 Mo |
-| **Version actuelle (une fenêtre par tiroir)** | **~123 Mo** | **~64 Mo** |
-
-Trois décisions ont produit ce resultat :
-1. **Un tiroir = une fenêtre** — on ne paie que la surface occupée, pas un
-   canevas plein écran transparent (−15 Mo).
-2. **Pas d'ombre portée par défaut** — `DropShadowEffect` coûte ~11 Mo de
-   mémoire privée pour un effet cosmétique. Désactivé (`style.shadow`).
-3. **Icônes à taille exacte** — `SIIGBF_BIGGERSIZEOK` faisait charger du 256 px
-   pour afficher du 48 px.
-
-Le plancher de WPF sur cette machine est de ~97 Mo de working set (dont ~53 Mo
-partagés avec le runtime). Descendre plus bas demanderait une réécriture native.
+![statut](https://img.shields.io/badge/statut-v0.9-89B4FA)
+![plateforme](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![licence](https://img.shields.io/badge/licence-MIT-A6E3A1)
 
 ---
 
-## Le problème
+## Installation
 
-Le bureau Windows est une seule `SysListView32` : une grille plate, une taille
-d'icône, aucune notion de groupe, de titre, de couleur ou de zone. Aucune API
-publique ne permet d'y ajouter des tiroirs.
-
-## L'approche
-
-Une application qui affiche **sa propre couche sur le bureau** : les icônes
-natives sont masquées, l'app dessine les tiroirs par-dessus le fond d'écran.
-
-Conséquence importante : **les fichiers ne quittent jamais le bureau**.
-L'application n'est qu'une vue. La désinstaller remet tout comme avant.
-
-```
-┌──────────────────────────────┐  ┌──────────────────────────────┐
-│ ▎DÉVELOPPEMENT            ⌄ │  │ ▎MÉDIA                    ⌄ │
-│ ┌──┐┌──┐┌──┐┌──┐┌──┐        │  │ ┌──┐┌──┐┌──┐               │
-│ └──┘└──┘└──┘└──┘└──┘        │  │ └──┘└──┘└──┘               │
-└──────────────────────────────┘  └──────────────────────────────┘
+```powershell
+irm https://raw.githubusercontent.com/OWNER/TidyDesk/main/install.ps1 | iex
 ```
 
-## Fonctionnalités visées
+Ou télécharge `TidyDesk-win-x64.zip` depuis **[Releases](../../releases)** et
+lance `TidyDesk.exe`.
 
-| v0.1 (MVP) | Ensuite |
+**Prérequis** : Windows 10/11 en 64 bits. Le script installe le *.NET 8 Desktop
+Runtime* si nécessaire (une seule fois). Aucun droit administrateur n'est
+demandé pour TidyDesk lui-même.
+
+**Désinstallation** : ferme l'application, supprime `%LOCALAPPDATA%\TidyDesk`.
+Les fichiers du bureau n'ont jamais bougé.
+
+---
+
+## Ce que ça fait
+
+- **Tiroirs** : titre renommable (double-clic), déplaçables, verrouillables,
+  redimensionnables par les 4 côtés et les 4 coins.
+- **Personnalisation** : transparence, couleur de fond, couleur d'accent,
+  disposition (grille / rangée / colonne), alignement, largeur, taille des
+  icônes, ombre, simple ou double clic.
+- **Bande de gestion** en haut du bureau : nouveau tiroir, recherche,
+  personnalisation globale, rangement (lignes, colonnes, centré), configurations,
+  bascule des icônes Windows.
+- **Aucun chevauchement** : le déplacement bloque au contact d'un voisin, et les
+  tiroirs peuvent être collés au pixel près.
+- **Recherche globale** sur tous les tiroirs. Si
+  [Everything](https://www.voidtools.com/) est lancé, elle s'étend à tout
+  l'ordinateur (SDK embarqué).
+- **Glisser-déposer** depuis l'Explorateur, ou entre tiroirs.
+- **Configurations nommées** : sauvegarde et recharge une disposition complète.
+- **Multilangue** : français, anglais, espagnol.
+- **Démarrage automatique** avec Windows, icône dans la zone de notification.
+
+Les icônes natives du bureau sont masquées tant que l'application tourne, et
+restaurées dès qu'elle se ferme — même après un arrêt brutal.
+
+---
+
+## Comment ça marche
+
+Le bureau Windows est une seule `SysListView32` : une grille plate, sans notion
+de groupe, de titre ou de zone. Aucune API publique ne permet d'y ajouter des
+tiroirs.
+
+TidyDesk contourne le problème : chaque tiroir est **une vraie fenêtre Win32**
+posée sur la couche bureau, juste au-dessus de `Progman`. Deux réglages font tout
+le travail :
+
+| Astuce | Effet |
 |---|---|
-| Tiroirs : titre, position, taille | Import automatique avec heuristiques |
-| Fond : couleur, opacité, bordure, rayon | Thèmes partageables (JSON) |
-| Disposition : libre / grille / rangée | Recherche globale |
-| Repli du tiroir (double-clic sur le titre) | Multi-écran |
-| Glisser-déposer des raccourcis | Images de fond par tiroir |
-| Sauvegarde `layout.json` | |
+| `WS_EX_NOACTIVATE` | Windows « Afficher le bureau » (Win+D) ignore la fenêtre : elle ne clignote pas, ne se minimise pas |
+| Ancrage au-dessus de `Progman` | Visible sur le fond d'écran, jamais au-dessus des applications, absente d'Alt+Tab |
 
-## Personnalisation
+`HWND_BOTTOM` — l'approche évidente — place la fenêtre **derrière** le fond
+d'écran : elle reste `IsWindowVisible = true` et pourtant personne ne la voit.
+C'est le piège qui a coûté le plus de temps au projet
+([`spike/RESULTS.md`](spike/RESULTS.md)).
 
-Une **bande de gestion** est posée en haut du bureau et pilote l'ensemble :
+**Les fichiers ne quittent jamais le bureau.** L'application ne fait que les
+afficher. La désinstaller remet tout exactement comme avant.
 
-`+ Tiroir` · `🎨 Tout personnaliser` · `▦ Ranger` · `👁 Icônes Windows` · `✕`
-
-Elle s'applique à **tous les tiroirs à la fois** (transparence, accent,
-disposition, alignement, largeur, clic, verrou, ombre) et se déplace à la souris.
-
-Chaque tiroir garde en plus une barre de titre : `+` (ajouter), titre, `⚙`
-(personnalisation du seul tiroir) et `⌄` (replier). Toute la largeur de la barre
-sert à déplacer la fenêtre, sauf les boutons.
-
-Les tiroirs se **redimensionnent par les 4 côtés et les 4 coins**.
-
-Ils ne se chevauchent jamais : grille invisible de 24 px, et le déplacement
-**bloque** au contact d'un voisin au lieu de le traverser.
-
-À l'ouverture, les icônes natives du bureau sont masquées et restaurées à la
-fermeture (`%APPDATA%\TidyDesk\icons-hidden-by-app` sert de marqueur pour
-que même un arrêt brutal reste récupérable).
-
-## Structure du dépôt
-
-```
-src/TidyDesk/     Application WPF
-  Models/              layout.json, persistance, couleurs
-  Services/            couche bureau, inventaire des raccourcis
-  Views/               ZoneWindow (un tiroir = une fenêtre)
-  Interop/             Win32, extraction d'icônes
-spike/                 Prototype qui a validé la couche bureau
-tools/                 Capture d'écran DPI-aware
-```
+---
 
 ## Configuration
 
-Tout est dans `%APPDATA%\TidyDesk\layout.json`, éditable à la main :
+Tout est dans `%APPDATA%\TidyDesk\layout.json`, lisible et éditable à la main :
 
 ```json
 {
-  "settings": { "activation": "double", "snapGrid": 8 },
+  "settings": { "activation": "double", "language": "fr", "magnetAll": false },
   "zones": [{
-    "title": "DÉVELOPPEMENT", "x": 56, "y": 120, "width": 360, "height": 250,
-    "locked": false,
+    "title": "DÉVELOPPEMENT",
+    "x": 56, "y": 120, "width": 360, "height": 250,
+    "locked": false, "collapsed": false,
     "style": { "background": "#181822", "opacity": 0.9, "accent": "#89B4FA" },
     "layout": { "mode": "grid", "align": "start", "iconSize": 44 },
-    "items": [{ "path": "C:\\Users\\...\\Desktop\\OpenCode.lnk" }]
+    "items": [{ "path": "C:\\Users\\moi\\Desktop\\OpenCode.lnk" }]
   }]
 }
 ```
+
+Les configurations nommées vivent dans `%APPDATA%\TidyDesk\presets\`.
+
+---
 
 ## Développement
 
 ```powershell
 winget install Microsoft.DotNet.SDK.8
 
-cd src/TidyDesk
+cd src/TiroirsBureau
 dotnet run
 ```
 
-Le banc de mesure mémoire est dans le spike :
+Publier une version :
 
 ```powershell
-cd spike
-dotnet run -- --bench=full      # ou small, opaque, icons-b
+dotnet publish src/TiroirsBureau/TidyDesk.csproj -c Release -r win-x64 `
+  --self-contained false -p:PublishSingleFile=true -o publish
 ```
+
+Le workflow [`.github/workflows/release.yml`](.github/workflows/release.yml)
+construit et attache l'archive à chaque tag `v*`.
+
+### Structure
+
+```
+src/TiroirsBureau/     Application WPF
+  Models/              layout.json, persistance, couleurs
+  Services/            couche bureau, cache d'icônes, SDK Everything, langue
+  Views/               ZoneWindow (un tiroir = une fenêtre), barre, dialogues
+  Interop/             Win32, extraction d'icônes
+  lib/                 Everything64.dll (SDK voidtools)
+spike/                 Prototype qui a validé la couche bureau + banc mémoire
+tools/                 Capture d'écran DPI-aware
+```
+
+### Mémoire
+
+Une fenêtre WPF vide coûte déjà ~53 Mo privés. TidyDesk tourne autour de
+**70–100 Mo** selon le nombre de tiroirs. Trois choix ont évité le pire :
+un tiroir = une fenêtre (pas de canevas plein écran), pas d'ombre portée par
+défaut, et un cache d'icônes partagé.
+
+---
 
 ## Licence
 
 MIT — voir [LICENSE](LICENSE).
+
+Le fichier `lib/Everything64.dll` provient du
+[SDK Everything](https://www.voidtools.com/support/everything/sdk/) de voidtools
+et reste sous sa licence d'origine.

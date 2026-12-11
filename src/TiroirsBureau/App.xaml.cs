@@ -17,7 +17,7 @@ public enum ArrangeMode
 
 public partial class App : Application
 {
-    private static readonly List<ZoneWindow> Windows = new();
+    private static new readonly List<ZoneWindow> Windows = new();
     private static Layout _layout = null!;
     private static BarWindow? _bar;
     private static Mutex? _instanceMutex;

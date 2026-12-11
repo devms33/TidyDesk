@@ -75,11 +75,11 @@ public sealed class OptionsPanel : StackPanel
 
         Children.Add(Label(L.OptTransparency));
         Children.Add(Row(
-            Chip("40", All(z => z.Style.Opacity == 0.40), () => Style(s => s.Opacity = 0.40)),
-            Chip("55", All(z => z.Style.Opacity == 0.55), () => Style(s => s.Opacity = 0.55)),
-            Chip("70", All(z => z.Style.Opacity == 0.70), () => Style(s => s.Opacity = 0.70)),
-            Chip("85", All(z => z.Style.Opacity == 0.85), () => Style(s => s.Opacity = 0.85)),
-            Chip("100", All(z => z.Style.Opacity >= 0.99), () => Style(s => s.Opacity = 1.00))));
+            Chip("40", All(z => z.Style.Opacity == 0.40), () => ApplyZoneStyle(s => s.Opacity = 0.40)),
+            Chip("55", All(z => z.Style.Opacity == 0.55), () => ApplyZoneStyle(s => s.Opacity = 0.55)),
+            Chip("70", All(z => z.Style.Opacity == 0.70), () => ApplyZoneStyle(s => s.Opacity = 0.70)),
+            Chip("85", All(z => z.Style.Opacity == 0.85), () => ApplyZoneStyle(s => s.Opacity = 0.85)),
+            Chip("100", All(z => z.Style.Opacity >= 0.99), () => ApplyZoneStyle(s => s.Opacity = 1.00))));
 
         Children.Add(Label(L.OptAccent));
         Children.Add(Row(
@@ -108,10 +108,10 @@ public sealed class OptionsPanel : StackPanel
 
         Children.Add(Label(L.OptWidth));
         Children.Add(Row(
-            Chip(L.WidthNarrow, All(z => z.Width <= 280), () => Width(280)),
-            Chip(L.WidthMedium, All(z => Math.Abs(z.Width - 360) < 1), () => Width(360)),
-            Chip(L.WidthWide, All(z => Math.Abs(z.Width - 460) < 1), () => Width(460)),
-            Chip(L.WidthExtra, All(z => z.Width >= 560), () => Width(560))));
+            Chip(L.WidthNarrow, All(z => z.Width <= 280), () => SetWidth(280)),
+            Chip(L.WidthMedium, All(z => Math.Abs(z.Width - 360) < 1), () => SetWidth(360)),
+            Chip(L.WidthWide, All(z => Math.Abs(z.Width - 460) < 1), () => SetWidth(460)),
+            Chip(L.WidthExtra, All(z => z.Width >= 560), () => SetWidth(560))));
 
         Children.Add(Label(L.OptOpening));
         Children.Add(Row(
@@ -180,7 +180,7 @@ public sealed class OptionsPanel : StackPanel
     private bool All(Func<ZoneConfig, bool> predicate) =>
         _zones.Count > 0 && _zones.All(predicate);
 
-    private void Style(Action<ZoneStyle> mutate)
+    private void ApplyZoneStyle(Action<ZoneStyle> mutate)
     {
         foreach (ZoneConfig zone in _zones) mutate(zone.Style);
         Commit();
@@ -192,7 +192,7 @@ public sealed class OptionsPanel : StackPanel
         Commit();
     }
 
-    private void Width(double width)
+    private void SetWidth(double width)
     {
         foreach (ZoneConfig zone in _zones) zone.Width = width;
         Commit();

@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # Framework-dependent + single file : ~0,5 Mo a telecharger.
+      # La memoire est identique a la version self-contained, et le runtime
+      # .NET 8 Desktop est installe par install.ps1 si necessaire.
+      - name: Publish
+        run: >
+          dotnet publish src/TiroirsBureau/TidyDesk.csproj
+          -c Release
+          -r win-x64
+          --self-contained false
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none
+          -o publish
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Get-ChildItem publish | Select-Object Name, Length
+          Compress-Archive -Path publish/* -DestinationPath TidyDesk-win-x64.zip -Force
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: TidyDesk ${{ github.ref_name }}
+          draft: false
+          generate_release_notes: true
+          files: |
+            TidyDesk-win-x64.zip

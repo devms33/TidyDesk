@@ -153,7 +153,7 @@ public sealed class SearchWindow : Window
 
         IEnumerable<(ItemConfig Item, string Zone)> matches = query.Length == 0
             ? _all.Take(12)
-            : _all.Where(e => Name(e.Item).Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            : _all.Where(e => ItemName(e.Item).Contains(query, StringComparison.CurrentCultureIgnoreCase)
                               || e.Zone.Contains(query, StringComparison.CurrentCultureIgnoreCase));
 
         List<(ItemConfig Item, string Zone)> tiroirs = matches.Take(40).ToList();
@@ -273,7 +273,7 @@ public sealed class SearchWindow : Window
         }
     }
 
-    private static string Name(ItemConfig item) =>
+    private static string ItemName(ItemConfig item) =>
         item.Label ?? Path.GetFileNameWithoutExtension(item.Path);
 
     private void LaunchFirst()
@@ -282,7 +282,7 @@ public sealed class SearchWindow : Window
 
         IEnumerable<(ItemConfig Item, string Zone)> matches = query.Length == 0
             ? _all
-            : _all.Where(e => Name(e.Item).Contains(query, StringComparison.CurrentCultureIgnoreCase));
+            : _all.Where(e => ItemName(e.Item).Contains(query, StringComparison.CurrentCultureIgnoreCase));
 
         (ItemConfig Item, string Zone)? first = matches.Cast<(ItemConfig, string)?>().FirstOrDefault();
 
@@ -325,7 +325,7 @@ public sealed class SearchWindow : Window
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(new TextBlock
         {
-            Text = Name(item),
+            Text = ItemName(item),
             FontSize = 12.5,
             Foreground = ColorUtil.Brush("#FFFFFF", 0.92)
         });

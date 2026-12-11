@@ -29,4 +29,12 @@
     </Content>
   </ItemGroup>
 
+  <!-- En publication single-file, le Content n'est pas copie : on le fait
+       explicitement pour que la DLL soit a cote de l'exe dans la release. -->
+  <Target Name="CopyEverythingSdk" AfterTargets="Publish">
+    <Copy SourceFiles="lib\Everything64.dll"
+          DestinationFolder="$(PublishDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
 </Project>

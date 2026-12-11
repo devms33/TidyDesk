@@ -100,8 +100,8 @@ public sealed class ZoneWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
         // ---- barre de titre ------------------------------------------------
-        _plusButton = BuildIconButton("+", L.TipAddIcons, 15, () => ShowAddPopup(_plusButton));
-        _optionsButton = BuildIconButton("⚙", L.TipCustomize, 13, () => ShowOptions(_optionsButton));
+        _plusButton = BuildIconButton("+", L.TipAddIcons, 15, () => ShowAddPopup(_plusButton!));
+        _optionsButton = BuildIconButton("⚙", L.TipCustomize, 13, () => ShowOptions(_optionsButton!));
 
         _accent = new System.Windows.Shapes.Rectangle
         {
