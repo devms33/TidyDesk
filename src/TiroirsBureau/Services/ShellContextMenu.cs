@@ -23,6 +23,10 @@ internal static class ShellContextMenu
 
     private const uint MF_SEPARATOR = 0x00000800;
     private const uint MF_STRING = 0x00000000;
+    private const uint MF_BYPOSITION = 0x00000400;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool InsertMenu(IntPtr hMenu, uint uPosition, uint uFlags, UIntPtr uIDNewItem, string lpNewItem);
 
     private const uint WM_INITMENUPOPUP = 0x0117;
     private const uint WM_DRAWITEM = 0x002B;
@@ -95,19 +99,20 @@ internal static class ShellContextMenu
         [PreserveSig] int HandleMenuMsg2(uint uMsg, IntPtr wParam, IntPtr lParam, out IntPtr plResult);
     }
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    [StructLayout(LayoutKind.Sequential)]
     private struct CMINVOKECOMMANDINFOEX
     {
         public int cbSize;
         public uint fMask;
         public IntPtr hwnd;
-        [MarshalAs(UnmanagedType.LPStr)] public string lpVerb;
-        [MarshalAs(UnmanagedType.LPWStr)] public string lpParameters;
-        [MarshalAs(UnmanagedType.LPWStr)] public string lpDirectory;
+        // MAKEINTRESOURCE(cmd) : un ENTIER déguisé en pointeur, jamais une chaîne.
+        public IntPtr lpVerb;
+        public IntPtr lpParameters;
+        public IntPtr lpDirectory;
         public int nShow;
         public uint dwHotKey;
         public IntPtr hIcon;
-        [MarshalAs(UnmanagedType.LPWStr)] public string lpTitle;
+        public IntPtr lpTitle;
         public IntPtr lpVerbW;
         public POINT ptInvoke;
     }
@@ -270,8 +275,9 @@ internal static class ShellContextMenu
             contextMenu.QueryContextMenu(hMenu, 0, 1, 0x7FFF,
                 CMF_NORMAL | CMF_EXTENDEDVERBS);
 
-            AppendMenu(hMenu, MF_SEPARATOR, UIntPtr.Zero, string.Empty);
-            AppendMenu(hMenu, MF_STRING, new UIntPtr(OUR_COMMAND), "Retirer cette icône du tiroir");
+            // Notre entrée passe EN TÊTE, avant les verbes de l'Explorateur.
+            InsertMenu(hMenu, 0, MF_BYPOSITION | MF_STRING, new UIntPtr(OUR_COMMAND), "Retirer cette icône du tiroir");
+            InsertMenu(hMenu, 1, MF_BYPOSITION | MF_SEPARATOR, UIntPtr.Zero, string.Empty);
 
             hook?.Attach(contextMenu);
             Log("menu construit");
@@ -295,13 +301,11 @@ internal static class ShellContextMenu
                 cbSize = Marshal.SizeOf<CMINVOKECOMMANDINFOEX>(),
                 fMask = 0,
                 hwnd = ownerHwnd,
-                lpVerb = (command - 1).ToString(),
-                lpParameters = string.Empty,
-                lpDirectory = string.Empty,
+                lpVerb = new IntPtr(command - 1),
                 nShow = 1
             };
 
-            IntPtr buffer = Marshal.AllocHGlobal(Marshal.SizeOf<CMINVOKECOMMANDINFOEX>());
+            IntPtr buffer = Marshal.AllocHGlobal(info.cbSize);
             try
             {
                 Marshal.StructureToPtr(info, buffer, false);

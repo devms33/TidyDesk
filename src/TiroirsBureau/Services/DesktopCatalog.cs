@@ -56,6 +56,53 @@ public static class DesktopCatalog
         yield return Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
     }
 
+    /// <summary>Raccourcis du menu Démarrer : les applications installées.</summary>
+    public static IReadOnlyList<DesktopEntry> EnumerateInstalled(int limit = 400)
+    {
+        var results = new List<DesktopEntry>();
+
+        string[] roots =
+        [
+            Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)
+        ];
+
+        foreach (string root in roots)
+        {
+            if (!System.IO.Directory.Exists(root)) continue;
+
+            try
+            {
+                foreach (string file in System.IO.Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories))
+                {
+                    if (IsHidden(file)) continue;
+
+                    string name = Path.GetFileNameWithoutExtension(file);
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+
+                    // Les raccourcis de désinstallation/réparation ne sont pas des apps.
+                    if (name.Contains("uninstall", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("désinstall", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("readme", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    results.Add(new DesktopEntry(file, name, false));
+                }
+            }
+            catch
+            {
+                // dossier inaccessible : on continue
+            }
+        }
+
+        return results
+            .GroupBy(e => e.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
+            .Take(limit)
+            .ToList();
+    }
+
     private static bool IsHidden(string path)
     {
         try

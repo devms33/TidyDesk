@@ -16,8 +16,12 @@ public sealed class BarWindow : Window
 {
     private const string NoDrag = "nodrag";
 
-    private readonly Layout _layout;
     private readonly DesktopLayer _layer;
+
+    // TOUJOURS le layout courant : après un chargement de configuration ou une
+    // réinitialisation, App remplace l'objet. Un champ figé pointerait sur
+    // l'ancien et les réglages ne s'appliqueraient plus.
+    private Layout _layout => App.CurrentLayout;
 
     private Popup? _popup;
     private bool _dragging;
@@ -27,7 +31,6 @@ public sealed class BarWindow : Window
 
     public BarWindow(Layout layout)
     {
-        _layout = layout;
         _layer = new DesktopLayer(this);
 
         WindowStyle = WindowStyle.None;
@@ -58,6 +61,10 @@ public sealed class BarWindow : Window
 
     private void Rebuild(bool centerIfNeeded)
     {
+        // On mémorise le CENTRE avant de changer de largeur : la bande doit
+        // rester centrée quand elle passe en mode réduit puis revient.
+        double oldCenter = double.IsNaN(Left) ? double.NaN : Left + Width / 2;
+
         FrameworkElement bar = BuildBar();
 
         bar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -70,9 +77,12 @@ public sealed class BarWindow : Window
         Height = height;
 
         double maxLeft = Math.Max(0, SystemParameters.PrimaryScreenWidth - width);
-        double desired = centerIfNeeded
-            ? (_layout.Settings.BarX < 0 ? maxLeft / 2 : _layout.Settings.BarX)
-            : (double.IsNaN(Left) ? maxLeft / 2 : Left);
+
+        double desired;
+        if (double.IsNaN(oldCenter))
+            desired = _layout.Settings.BarX >= 0 ? _layout.Settings.BarX : maxLeft / 2;
+        else
+            desired = oldCenter - width / 2;
 
         Left = Math.Clamp(desired, 0, maxLeft);
     }
@@ -96,13 +106,14 @@ public sealed class BarWindow : Window
         else
         {
             content.Children.Add(VerticalRule());
-            content.Children.Add(Chip("+ Tiroir", App.CreateZone));
-            content.Children.Add(Chip("Personnaliser", ShowGlobalOptions));
-            content.Children.Add(Chip("Rangement", ShowArrangeMenu));
-            content.Children.Add(Chip("Configurations", ShowPresetMenu));
-            content.Children.Add(Chip("Icônes Windows", App.ToggleNativeIcons));
+            content.Children.Add(Chip("Tiroir", App.CreateZone, glyph: "\uE710"));
+            content.Children.Add(Chip("Personnaliser", ShowGlobalOptions, glyph: "\uE790"));
+            content.Children.Add(Chip("Rangement", ShowArrangeMenu, glyph: "\uE8A9"));
+            content.Children.Add(Chip("Configurations", ShowPresetMenu, glyph: "\uE74E"));
+            content.Children.Add(Chip("Icônes Windows", App.ToggleNativeIcons, glyph: "\uE890"));
+            content.Children.Add(Chip("Annuler", App.Undo, glyph: "\uE7A7"));
             content.Children.Add(VerticalRule());
-            content.Children.Add(Chip("X", Quit, danger: true));
+            content.Children.Add(Chip(string.Empty, Quit, danger: true, glyph: "\uE711"));
         }
 
         var frame = new Border
@@ -429,16 +440,43 @@ public sealed class BarWindow : Window
         Margin = new Thickness(6, 0, 8, 0)
     };
 
-    private static UIElement Chip(string text, Action onClick, bool danger = false)
+    private static UIElement Chip(string text, Action onClick, bool danger = false, string? glyph = null)
     {
-        var label = new TextBlock
+        var brush = danger
+            ? ColorUtil.Brush("#F38BA8", 0.95)
+            : ColorUtil.Brush("#FFFFFF", 0.88);
+
+        var row = new StackPanel
         {
-            Text = text,
-            FontSize = 11.5,
-            Foreground = danger
-                ? ColorUtil.Brush("#F38BA8", 0.95)
-                : ColorUtil.Brush("#FFFFFF", 0.88)
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
         };
+
+        if (!string.IsNullOrEmpty(glyph))
+        {
+            // Segoe MDL2 : glyphes monochromes, rendus de façon fiable
+            // (les emojis couleur sortaient en carrés vides).
+            row.Children.Add(new TextBlock
+            {
+                Text = glyph,
+                FontFamily = new FontFamily("Segoe MDL2 Assets"),
+                FontSize = 12,
+                Foreground = brush,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 7, 0)
+            });
+        }
+
+        if (!string.IsNullOrEmpty(text))
+        {
+            row.Children.Add(new TextBlock
+            {
+                Text = text,
+                FontSize = 11.5,
+                Foreground = brush,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+        }
 
         var chip = new Border
         {
@@ -447,7 +485,7 @@ public sealed class BarWindow : Window
             Margin = new Thickness(0, 0, 5, 0),
             Cursor = Cursors.Hand,
             Background = Brushes.Transparent,
-            Child = label,
+            Child = row,
             Tag = NoDrag
         };
 

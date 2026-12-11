@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -261,7 +261,81 @@ public sealed class ZoneWindow : Window
         ApplyCollapsed();
         RefreshItems();
 
-        Loaded += (_, _) => _layer.Attach();
+        Loaded += (_, _) =>
+        {
+            _layer.Attach();
+            EnableNativeDrop();
+        };
+    }
+
+    /// <summary>
+    /// Accepte le glisser-déposer depuis l'Explorateur via WM_DROPFILES.
+    /// N'utilise pas AllowDrop : celui-ci empêche les clics droits.
+    /// </summary>
+    private void EnableNativeDrop()
+    {
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        Native.DragAcceptFiles(hwnd, true);
+
+        HwndSource? source = HwndSource.FromHwnd(hwnd);
+        source?.AddHook(DropProc);
+    }
+
+    private IntPtr DropProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != Native.WM_DROPFILES) return IntPtr.Zero;
+
+        handled = true;
+
+        try
+        {
+            AddPaths(Native.ReadDroppedFiles(wParam));
+        }
+        catch
+        {
+            // un dépôt raté ne doit pas casser la fenêtre
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private void AddPaths(IEnumerable<string> paths)
+    {
+        bool added = false;
+
+        foreach (string path in paths)
+        {
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            if (_zone.Items.Any(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
+
+            _zone.Items.Add(new ItemConfig { Path = path });
+            added = true;
+        }
+
+        if (!added) return;
+
+        RefreshItems();
+        AutoGrow();
+        Save();
+    }
+
+    /// <summary>Agrandit le tiroir quand des icônes sont ajoutées.</summary>
+    private void AutoGrow()
+    {
+        if (_zone.Collapsed) return;
+
+        double available = Math.Max(80, ActualWidth - 2 * _zone.Layout.Padding - 12);
+        _itemsPanel.Measure(new Size(available, double.PositiveInfinity));
+
+        double needed = TitleBarHeight + _zone.Layout.Padding + _itemsPanel.DesiredSize.Height + 4;
+        double maxHeight = SystemParameters.PrimaryScreenHeight - Top - 60;
+
+        needed = Math.Min(needed, Math.Max(120, maxHeight));
+
+        if (needed <= Height + 1) return;
+
+        Height = Math.Round(needed);
+        _zone.Height = Height;
     }
 
     // ------------------------------------------------------------- apparence
@@ -495,6 +569,14 @@ public sealed class ZoneWindow : Window
         }
 
         return tile;
+    }
+
+    private static bool IsApplication(DesktopEntry entry)
+    {
+        if (entry.IsFolder) return false;
+
+        string extension = System.IO.Path.GetExtension(entry.Path).ToLowerInvariant();
+        return extension is ".lnk" or ".exe" or ".url" or ".appref-ms" or ".msi" or ".bat" or ".cmd";
     }
 
     private static void Launch(ItemConfig item)
@@ -843,9 +925,17 @@ public sealed class ZoneWindow : Window
 
             if (remove)
             {
+                int index = _zone.Items.IndexOf(item);
                 _zone.Items.Remove(item);
                 RefreshItems();
                 Save();
+
+                App.PushUndo(() =>
+                {
+                    _zone.Items.Insert(Math.Clamp(index, 0, _zone.Items.Count), item);
+                    RefreshItems();
+                    Save();
+                });
             }
         }
         finally
@@ -1033,7 +1123,10 @@ public sealed class ZoneWindow : Window
         ClosePopups();
         _layer.SetNoActivate(false);
 
-        IReadOnlyList<DesktopEntry> all = DesktopCatalog.Enumerate();
+        IReadOnlyList<DesktopEntry> onDesktop = DesktopCatalog.Enumerate();
+        IReadOnlyList<DesktopEntry> installed = Array.Empty<DesktopEntry>();
+        string category = "all";
+
         var inZone = new HashSet<string>(
             _zone.Items.Select(i => i.Path), StringComparer.OrdinalIgnoreCase);
 
@@ -1105,30 +1198,42 @@ public sealed class ZoneWindow : Window
                 }
 
                 RefreshItems();
+                AutoGrow();
                 Save();
             };
 
             return check;
         }
 
+        IEnumerable<DesktopEntry> Visible()
+        {
+            IEnumerable<DesktopEntry> source = category switch
+            {
+                "folders" => onDesktop.Where(e => e.IsFolder),
+                "apps" => onDesktop.Where(IsApplication),
+                "files" => onDesktop.Where(e => !e.IsFolder && !IsApplication(e)),
+                "installed" => installed,
+                _ => onDesktop
+            };
+
+            string query = search.Text.Trim();
+
+            return query.Length == 0
+                ? source
+                : source.Where(e => e.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+        }
+
         void Rebuild()
         {
             list.Children.Clear();
-            string filter = search.Text.Trim();
 
-            foreach (DesktopEntry shortcut in all)
-            {
-                if (filter.Length > 0 &&
-                    !shortcut.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase))
-                    continue;
-
+            foreach (DesktopEntry shortcut in Visible())
                 list.Children.Add(BuildRow(shortcut));
-            }
 
             if (list.Children.Count == 0)
                 list.Children.Add(new TextBlock
                 {
-                    Text = "Aucun raccourci trouvé.",
+                    Text = "Aucun élément trouvé.",
                     Foreground = ColorUtil.Brush("#FFFFFF", 0.5),
                     FontSize = 11.5,
                     Margin = new Thickness(4, 8, 4, 8)
@@ -1147,8 +1252,98 @@ public sealed class ZoneWindow : Window
             Foreground = ColorUtil.Brush("#FFFFFF", 0.9),
             Margin = new Thickness(2, 0, 0, 10)
         });
+
+        var filterRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+
+        void BuildFilters()
+        {
+            filterRow.Children.Clear();
+
+            (string Key, string Label)[] filters =
+            [
+                ("all", "Tout"),
+                ("folders", "Dossiers"),
+                ("apps", "Applications"),
+                ("installed", "Apps installées"),
+                ("files", "Fichiers")
+            ];
+
+            foreach ((string key, string label) in filters)
+            {
+                string chosen = key;
+                bool active = category == chosen;
+
+                var chip = new Border
+                {
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(8, 3, 8, 3),
+                    Margin = new Thickness(0, 0, 5, 5),
+                    Cursor = Cursors.Hand,
+                    Background = active
+                        ? ColorUtil.Brush(_zone.Style.Accent, 1.0)
+                        : ColorUtil.Brush("#FFFFFF", 0.08),
+                    Child = new TextBlock
+                    {
+                        Text = label,
+                        FontSize = 11,
+                        Foreground = active
+                            ? ColorUtil.Brush("#101018")
+                            : ColorUtil.Brush("#FFFFFF", 0.85)
+                    }
+                };
+
+                chip.MouseLeftButtonUp += (_, e) =>
+                {
+                    e.Handled = true;
+                    category = chosen;
+
+                    if (chosen == "installed" && installed.Count == 0)
+                        installed = DesktopCatalog.EnumerateInstalled();
+
+                    BuildFilters();
+                    Rebuild();
+                };
+
+                filterRow.Children.Add(chip);
+            }
+        }
+
+        BuildFilters();
+
+        var selectAll = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8, 6, 8, 6),
+            Margin = new Thickness(0, 8, 0, 0),
+            Cursor = Cursors.Hand,
+            Background = ColorUtil.Brush("#FFFFFF", 0.07),
+            Child = new TextBlock
+            {
+                Text = "Tout sélectionner",
+                FontSize = 11.5,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                Foreground = ColorUtil.Brush("#FFFFFF", 0.85)
+            }
+        };
+
+        selectAll.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+
+            foreach (DesktopEntry entry in Visible().ToList())
+                if (inZone.Add(entry.Path))
+                    _zone.Items.Add(new ItemConfig { Path = entry.Path });
+
+            RefreshItems();
+            AutoGrow();
+            Save();
+            Rebuild();
+        };
+
+        panel.Children.Add(filterRow);
         panel.Children.Add(search);
         panel.Children.Add(scroll);
+        panel.Children.Add(selectAll);
 
         _addPopup = BuildPopup(anchor, new Border { Width = 320, Child = panel });
 

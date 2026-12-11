@@ -20,6 +20,7 @@ internal static class Native
     public const int WM_SYSCOMMAND = 0x0112;
     public const int WM_COMMAND = 0x0111;
     public const int WM_WINDOWPOSCHANGING = 0x0046;
+    public const int WM_DROPFILES = 0x0233;
 
     public const int SC_MINIMIZE = 0xF020;
     public const int SIZE_MINIMIZED = 1;
@@ -87,6 +88,47 @@ internal static class Native
 
     [DllImport("gdi32.dll")]
     public static extern bool DeleteObject(IntPtr hObject);
+
+    [DllImport("shell32.dll")]
+    public static extern void DragAcceptFiles(IntPtr hWnd, bool fAccept);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint DragQueryFile(IntPtr hDrop, uint iFile, System.Text.StringBuilder? lpszFile, uint cch);
+
+    [DllImport("shell32.dll")]
+    private static extern void DragFinish(IntPtr hDrop);
+
+    /// <summary>
+    /// Récupère les chemins d'un WM_DROPFILES puis libère la structure.
+    /// On passe par WM_DROPFILES plutôt que par AllowDrop de WPF : ce dernier
+    /// casse les clics droits sur la fenêtre.
+    /// </summary>
+    public static List<string> ReadDroppedFiles(IntPtr hDrop)
+    {
+        var paths = new List<string>();
+
+        try
+        {
+            uint count = DragQueryFile(hDrop, 0xFFFFFFFF, null, 0);
+
+            for (uint i = 0; i < count; i++)
+            {
+                uint length = DragQueryFile(hDrop, i, null, 0);
+                if (length == 0) continue;
+
+                var buffer = new System.Text.StringBuilder((int)length + 1);
+                if (DragQueryFile(hDrop, i, buffer, (uint)buffer.Capacity) == 0) continue;
+
+                paths.Add(buffer.ToString());
+            }
+        }
+        finally
+        {
+            DragFinish(hDrop);
+        }
+
+        return paths;
+    }
 
     [DllImport("user32.dll")]
     public static extern bool DestroyIcon(IntPtr hIcon);

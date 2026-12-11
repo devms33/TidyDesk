@@ -20,10 +20,21 @@ public partial class App : Application
     private static readonly List<ZoneWindow> Windows = new();
     private static Layout _layout = null!;
     private static BarWindow? _bar;
+    private static Mutex? _instanceMutex;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // Une seule instance : sinon le démarrage auto + un lancement manuel
+        // créent des tiroirs en double.
+        _instanceMutex = new Mutex(true, @"Local\TiroirsBureau.SingleInstance", out bool isFirst);
+
+        if (!isFirst)
+        {
+            Shutdown();
+            return;
+        }
 
         // Un crash silencieux est impossible à corriger : on journalise toujours.
         DispatcherUnhandledException += (_, args) =>
@@ -57,6 +68,10 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         DesktopIcons.Restore();
+
+        try { _instanceMutex?.ReleaseMutex(); } catch { }
+        _instanceMutex?.Dispose();
+
         base.OnExit(e);
     }
 
@@ -94,8 +109,17 @@ public partial class App : Application
                 "Supprimer"))
             return;
 
+        int index = _layout.Zones.IndexOf(zone);
+
         _layout.Zones.Remove(zone);
         LayoutStore.Save(_layout);
+
+        PushUndo(() =>
+        {
+            _layout.Zones.Insert(Math.Clamp(index, 0, _layout.Zones.Count), zone);
+            OpenZone(zone);
+            LayoutStore.Save(_layout);
+        });
 
         ZoneWindow? window = Windows.FirstOrDefault(w => ReferenceEquals(w.Zone, zone));
         if (window is null) return;
@@ -116,6 +140,24 @@ public partial class App : Application
             window.SyncFromModel();
 
         LayoutStore.Save(_layout);
+    }
+
+    // ------------------------------------------------------------- annuler
+
+    private static readonly Stack<Action> UndoStack = new();
+
+    public static void PushUndo(Action apply) => UndoStack.Push(apply);
+
+    public static bool CanUndo => UndoStack.Count > 0;
+
+    public static void Undo()
+    {
+        if (UndoStack.Count == 0) return;
+
+        Action action = UndoStack.Pop();
+
+        try { action(); }
+        catch { /* une annulation ratée ne doit rien casser */ }
     }
 
     // ------------------------------------------------------------- rangement
