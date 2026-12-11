@@ -1,7 +1,7 @@
 using System.IO;
 using System.Text.Json;
 
-namespace TiroirsBureau.Models;
+namespace TidyDesk.Models;
 
 public static class LayoutStore
 {
@@ -13,12 +13,47 @@ public static class LayoutStore
     };
 
     public static string Directory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TidyDesk");
+
+    private static string LegacyDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TiroirsBureau");
+
+    /// <summary>
+    /// Reprend les données de l'ancien nom (TiroirsBureau) la première fois,
+    /// pour ne pas repartir d'un bureau vide après le renommage.
+    /// </summary>
+    private static void MigrateLegacy()
+    {
+        try
+        {
+            if (System.IO.Directory.Exists(Directory)) return;
+            if (!System.IO.Directory.Exists(LegacyDirectory)) return;
+
+            CopyFolder(LegacyDirectory, Directory);
+        }
+        catch
+        {
+            // la migration est un confort, jamais un prérequis
+        }
+    }
+
+    private static void CopyFolder(string source, string destination)
+    {
+        System.IO.Directory.CreateDirectory(destination);
+
+        foreach (string file in System.IO.Directory.GetFiles(source))
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: false);
+
+        foreach (string folder in System.IO.Directory.GetDirectories(source))
+            CopyFolder(folder, Path.Combine(destination, Path.GetFileName(folder)));
+    }
 
     public static string FilePath => Path.Combine(Directory, "layout.json");
 
     public static Layout Load()
     {
+        MigrateLegacy();
+
         try
         {
             if (File.Exists(FilePath))

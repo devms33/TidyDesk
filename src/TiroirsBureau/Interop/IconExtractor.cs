@@ -4,7 +4,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace TiroirsBureau.Interop;
+namespace TidyDesk.Interop;
 
 /// <summary>
 /// Extraction d'icônes à taille exacte.

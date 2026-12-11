@@ -1,9 +1,9 @@
 using System.IO;
 using Microsoft.Win32;
-using TiroirsBureau.Interop;
-using TiroirsBureau.Models;
+using TidyDesk.Interop;
+using TidyDesk.Models;
 
-namespace TiroirsBureau.Services;
+namespace TidyDesk.Services;
 
 /// <summary>
 /// Masque les icônes natives du bureau tant que l'application tourne, et les

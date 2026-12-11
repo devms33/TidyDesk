@@ -1,7 +1,7 @@
 using System.IO;
 using Microsoft.Win32;
 
-namespace TiroirsBureau.Services;
+namespace TidyDesk.Services;
 
 /// <summary>
 /// Démarrage automatique avec Windows, via la clé Run de l'utilisateur.
@@ -10,7 +10,8 @@ namespace TiroirsBureau.Services;
 internal static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "TiroirsBureau";
+    private const string ValueName = "TidyDesk";
+    private const string LegacyValueName = "TiroirsBureau";
 
     public static string? ExecutablePath => Environment.ProcessPath;
 
@@ -36,6 +37,10 @@ internal static class Autostart
         {
             using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
             if (key is null) return;
+
+            // Nettoyage de l'ancien nom pour ne pas lancer deux applications.
+            if (key.GetValue(LegacyValueName) is not null)
+                key.DeleteValue(LegacyValueName, false);
 
             if (!enabled)
             {

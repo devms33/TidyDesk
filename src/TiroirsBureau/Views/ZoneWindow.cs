@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,11 +7,11 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using TiroirsBureau.Interop;
-using TiroirsBureau.Models;
-using TiroirsBureau.Services;
+using TidyDesk.Interop;
+using TidyDesk.Models;
+using TidyDesk.Services;
 
-namespace TiroirsBureau.Views;
+namespace TidyDesk.Views;
 
 /// <summary>
 /// Un tiroir = une fenêtre. C'est ce qui divise l'empreinte mémoire par deux :

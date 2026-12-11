@@ -1,7 +1,7 @@
 using System.Windows.Media.Imaging;
-using TiroirsBureau.Interop;
+using TidyDesk.Interop;
 
-namespace TiroirsBureau.Services;
+namespace TidyDesk.Services;
 
 /// <summary>
 /// Cache d'icônes partagé. Sans lui, chaque rafraîchissement d'un tiroir

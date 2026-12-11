@@ -5,11 +5,11 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using TiroirsBureau.Interop;
-using TiroirsBureau.Models;
-using TiroirsBureau.Services;
+using TidyDesk.Interop;
+using TidyDesk.Models;
+using TidyDesk.Services;
 
-namespace TiroirsBureau.Views;
+namespace TidyDesk.Views;
 
 /// <summary>
 /// Recherche globale : filtre en direct les icônes de TOUS les tiroirs.
@@ -20,9 +20,13 @@ public sealed class SearchWindow : Window
     private readonly TextBox _box;
     private readonly StackPanel _results;
     private readonly List<(ItemConfig Item, string Zone)> _all = new();
+    private readonly bool _everything;
+    private readonly List<string> _computerHits = new();
+    private bool _closing;
 
     public SearchWindow()
     {
+        _everything = EverythingSearch.Available;
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -71,6 +75,21 @@ public sealed class SearchWindow : Window
         var layout = new DockPanel();
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
+
+        if (_everything)
+        {
+            var note = new TextBlock
+            {
+                Text = "Ordinateur inclus  ·  via Everything",
+                FontSize = 10,
+                Foreground = ColorUtil.Brush("#A6E3A1", 0.75),
+                Margin = new Thickness(4, 6, 0, 0)
+            };
+
+            DockPanel.SetDock(note, Dock.Top);
+            layout.Children.Add(note);
+        }
+
         layout.Children.Add(scroll);
 
         Content = new Border
@@ -90,7 +109,13 @@ public sealed class SearchWindow : Window
         };
 
         // Un clic ailleurs (bureau compris) désactive la fenêtre : on ferme.
-        Deactivated += (_, _) => Close();
+        Deactivated += (_, _) =>
+        {
+            if (_closing) return;
+
+            _closing = true;
+            try { Close(); } catch { }
+        };
 
         MouseLeftButtonDown += (_, e) =>
         {
@@ -122,6 +147,7 @@ public sealed class SearchWindow : Window
     private void Refresh()
     {
         _results.Children.Clear();
+        _computerHits.Clear();
 
         string query = _box.Text.Trim();
 
@@ -130,8 +156,28 @@ public sealed class SearchWindow : Window
             : _all.Where(e => Name(e.Item).Contains(query, StringComparison.CurrentCultureIgnoreCase)
                               || e.Zone.Contains(query, StringComparison.CurrentCultureIgnoreCase));
 
-        foreach ((ItemConfig item, string zone) in matches.Take(40))
+        List<(ItemConfig Item, string Zone)> tiroirs = matches.Take(40).ToList();
+
+        foreach ((ItemConfig item, string zone) in tiroirs)
             _results.Children.Add(Row(item, zone));
+
+        // Portée « ordinateur », uniquement si Everything est disponible.
+        if (_everything && query.Length >= 2)
+        {
+            IReadOnlyList<string> found = EverythingSearch.Search(query, 12);
+
+            if (found.Count > 0)
+            {
+                if (tiroirs.Count > 0)
+                    _results.Children.Add(SectionTitle("ORDINATEUR  ·  Everything"));
+
+                foreach (string path in found)
+                {
+                    _computerHits.Add(path);
+                    _results.Children.Add(ComputerRow(path));
+                }
+            }
+        }
 
         if (_results.Children.Count == 0)
             _results.Children.Add(new TextBlock
@@ -141,6 +187,90 @@ public sealed class SearchWindow : Window
                 Foreground = ColorUtil.Brush("#FFFFFF", 0.45),
                 Margin = new Thickness(6, 10, 6, 0)
             });
+    }
+
+    private static UIElement SectionTitle(string text) => new TextBlock
+    {
+        Text = text,
+        FontSize = 9.5,
+        FontWeight = FontWeights.Bold,
+        Foreground = ColorUtil.Brush("#FFFFFF", 0.35),
+        Margin = new Thickness(8, 14, 8, 6)
+    };
+
+    private UIElement ComputerRow(string path)
+    {
+        BitmapSource? icon = null;
+        try { icon = IconCache.Get(path, 32); } catch { }
+
+        var content = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        if (icon is not null)
+            content.Children.Add(new Image
+            {
+                Source = icon,
+                Width = 22,
+                Height = 22,
+                Margin = new Thickness(0, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        texts.Children.Add(new TextBlock
+        {
+            Text = Path.GetFileName(path),
+            FontSize = 12.5,
+            Foreground = ColorUtil.Brush("#FFFFFF", 0.92),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 400
+        });
+        texts.Children.Add(new TextBlock
+        {
+            Text = Path.GetDirectoryName(path) ?? string.Empty,
+            FontSize = 10,
+            Foreground = ColorUtil.Brush("#FFFFFF", 0.40),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = 400
+        });
+
+        content.Children.Add(texts);
+
+        var row = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(8, 6, 8, 6),
+            Margin = new Thickness(0, 0, 0, 2),
+            Cursor = Cursors.Hand,
+            Background = Brushes.Transparent,
+            Child = content
+        };
+
+        row.MouseEnter += (_, _) => row.Background = ColorUtil.Brush("#FFFFFF", 0.08);
+        row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+        row.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            LaunchPath(path);
+        };
+
+        return row;
+    }
+
+    private void LaunchPath(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            Close();
+        }
+        catch
+        {
+            // fichier disparu ou non exécutable
+        }
     }
 
     private static string Name(ItemConfig item) =>
@@ -155,9 +285,15 @@ public sealed class SearchWindow : Window
             : _all.Where(e => Name(e.Item).Contains(query, StringComparison.CurrentCultureIgnoreCase));
 
         (ItemConfig Item, string Zone)? first = matches.Cast<(ItemConfig, string)?>().FirstOrDefault();
-        if (first is null) return;
 
-        Launch(first.Value.Item);
+        if (first is not null)
+        {
+            Launch(first.Value.Item);
+            return;
+        }
+
+        if (_computerHits.Count > 0)
+            LaunchPath(_computerHits[0]);
     }
 
     private UIElement Row(ItemConfig item, string zone)

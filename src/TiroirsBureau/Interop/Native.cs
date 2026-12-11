@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace TiroirsBureau.Interop;
+namespace TidyDesk.Interop;
 
 /// <summary>Interop Win32 pour poser une fenêtre sur la couche bureau.</summary>
 internal static class Native

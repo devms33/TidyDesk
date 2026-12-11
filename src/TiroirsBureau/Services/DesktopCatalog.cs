@@ -1,6 +1,6 @@
 using System.IO;
 
-namespace TiroirsBureau.Services;
+namespace TidyDesk.Services;
 
 /// <summary>Tout ce qui est posé sur le bureau : raccourcis, fichiers et dossiers.</summary>
 public sealed record DesktopEntry(string Path, string Name, bool IsFolder);

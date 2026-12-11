@@ -1,6 +1,6 @@
 using System.Windows.Media;
 
-namespace TiroirsBureau.Models;
+namespace TidyDesk.Models;
 
 public sealed class Layout
 {

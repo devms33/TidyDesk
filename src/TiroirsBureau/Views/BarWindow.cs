@@ -1,12 +1,12 @@
-﻿using System.Windows;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using TiroirsBureau.Models;
-using TiroirsBureau.Services;
+using TidyDesk.Models;
+using TidyDesk.Services;
 
-namespace TiroirsBureau.Views;
+namespace TidyDesk.Views;
 
 /// <summary>
 /// Bande de gestion posée en haut du bureau. Elle pilote l'ensemble des
@@ -170,7 +170,7 @@ public sealed class BarWindow : Window
     private void Quit()
     {
         if (!ConfirmDialog.Ask(
-                "Quitter TiroirsBureau",
+                "Quitter TidyDesk",
                 "Fermer l'application ?\n\nLes icônes Windows seront rétablies.",
                 "Quitter"))
             return;
@@ -435,7 +435,7 @@ public sealed class BarWindow : Window
     {
         var label = new TextBlock
         {
-            Text = "TIROIRS BUREAU",
+            Text = "TIDYDESK",
             FontSize = 10.5,
             FontWeight = FontWeights.Bold,
             Foreground = ColorUtil.Brush("#FFFFFF", 0.65),

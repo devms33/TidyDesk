@@ -9,8 +9,8 @@
     <LangVersion>latest</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <RootNamespace>TiroirsBureau</RootNamespace>
-    <AssemblyName>TiroirsBureau</AssemblyName>
+    <RootNamespace>TidyDesk</RootNamespace>
+    <AssemblyName>TidyDesk</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>

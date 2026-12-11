@@ -1,7 +1,7 @@
-﻿using System.Windows;
-using TiroirsBureau.Models;
+using System.Windows;
+using TidyDesk.Models;
 
-namespace TiroirsBureau.Services;
+namespace TidyDesk.Services;
 
 /// <summary>
 /// Grille invisible qui maintient les tiroirs séparés.

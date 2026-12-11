@@ -2,9 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using TiroirsBureau.Models;
+using TidyDesk.Models;
 
-namespace TiroirsBureau.Views;
+namespace TidyDesk.Views;
 
 /// <summary>Petite boîte de saisie de texte (nommer une configuration).</summary>
 public sealed class TextPromptDialog : Window

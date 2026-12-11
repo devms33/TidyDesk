@@ -1,4 +1,4 @@
-# TiroirsBureau
+# TidyDesk
 
 Ranger le bureau Windows comme on range un écran Android : des **tiroirs** (zones)
 avec un titre, une couleur, un fond, dans lesquels on range ses raccourcis.
@@ -79,13 +79,13 @@ Ils ne se chevauchent jamais : grille invisible de 24 px, et le déplacement
 **bloque** au contact d'un voisin au lieu de le traverser.
 
 À l'ouverture, les icônes natives du bureau sont masquées et restaurées à la
-fermeture (`%APPDATA%\TiroirsBureau\icons-hidden-by-app` sert de marqueur pour
+fermeture (`%APPDATA%\TidyDesk\icons-hidden-by-app` sert de marqueur pour
 que même un arrêt brutal reste récupérable).
 
 ## Structure du dépôt
 
 ```
-src/TiroirsBureau/     Application WPF
+src/TidyDesk/     Application WPF
   Models/              layout.json, persistance, couleurs
   Services/            couche bureau, inventaire des raccourcis
   Views/               ZoneWindow (un tiroir = une fenêtre)
@@ -96,7 +96,7 @@ tools/                 Capture d'écran DPI-aware
 
 ## Configuration
 
-Tout est dans `%APPDATA%\TiroirsBureau\layout.json`, éditable à la main :
+Tout est dans `%APPDATA%\TidyDesk\layout.json`, éditable à la main :
 
 ```json
 {
@@ -116,7 +116,7 @@ Tout est dans `%APPDATA%\TiroirsBureau\layout.json`, éditable à la main :
 ```powershell
 winget install Microsoft.DotNet.SDK.8
 
-cd src/TiroirsBureau
+cd src/TidyDesk
 dotnet run
 ```
 

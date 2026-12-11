@@ -1,10 +1,10 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
-using TiroirsBureau.Models;
-using TiroirsBureau.Services;
-using TiroirsBureau.Views;
+using TidyDesk.Models;
+using TidyDesk.Services;
+using TidyDesk.Views;
 
-namespace TiroirsBureau;
+namespace TidyDesk;
 
 public enum ArrangeMode
 {
@@ -28,7 +28,7 @@ public partial class App : Application
 
         // Une seule instance : sinon le démarrage auto + un lancement manuel
         // créent des tiroirs en double.
-        _instanceMutex = new Mutex(true, @"Local\TiroirsBureau.SingleInstance", out bool isFirst);
+        _instanceMutex = new Mutex(true, @"Local\TidyDesk.SingleInstance", out bool isFirst);
 
         if (!isFirst)
         {

@@ -4,9 +4,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using TiroirsBureau.Models;
+using TidyDesk.Models;
 
-namespace TiroirsBureau.Views;
+namespace TidyDesk.Views;
 
 /// <summary>Fenêtre « À propos », accessible depuis la bande de gestion.</summary>
 public sealed class AboutWindow : Window
@@ -26,7 +26,7 @@ public sealed class AboutWindow : Window
 
         panel.Children.Add(new TextBlock
         {
-            Text = "TIROIRS BUREAU",
+            Text = "TIDYDESK",
             FontSize = 11,
             FontWeight = FontWeights.Bold,
             Foreground = ColorUtil.Brush("#89B4FA", 0.95)

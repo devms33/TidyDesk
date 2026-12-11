@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
 
-namespace TiroirsBureau.Services;
+namespace TidyDesk.Services;
 
 /// <summary>
 /// Icône dans la zone de notification, via Shell_NotifyIcon (pas de WinForms :
@@ -110,7 +110,7 @@ internal sealed class TrayIcon : IDisposable
             uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage = WM_TRAY,
             hIcon = _icon,
-            szTip = "TiroirsBureau"
+            szTip = "TidyDesk"
         };
 
         _added = Shell_NotifyIcon(NIM_ADD, ref data);
@@ -142,7 +142,7 @@ internal sealed class TrayIcon : IDisposable
         if (menu == IntPtr.Zero) return;
 
         AppendMenu(menu, MF_STRING, new UIntPtr(1), "Afficher / masquer la bande");
-        AppendMenu(menu, MF_STRING, new UIntPtr(2), "Quitter TiroirsBureau");
+        AppendMenu(menu, MF_STRING, new UIntPtr(2), "Quitter TidyDesk");
 
         GetCursorPos(out POINT point);
 

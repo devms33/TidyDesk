@@ -2,9 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using TiroirsBureau.Models;
+using TidyDesk.Models;
 
-namespace TiroirsBureau.Views;
+namespace TidyDesk.Views;
 
 /// <summary>
 /// Boîte de dialogue à choix multiple. Renvoie l'index du bouton cliqué,

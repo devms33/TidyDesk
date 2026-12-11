@@ -2,9 +2,9 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using TiroirsBureau.Interop;
+using TidyDesk.Interop;
 
-namespace TiroirsBureau.Services;
+namespace TidyDesk.Services;
 
 /// <summary>
 /// Pose une fenêtre sur la couche bureau : au-dessus du fond d'écran, sous
