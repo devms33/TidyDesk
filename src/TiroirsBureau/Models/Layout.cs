@@ -20,6 +20,9 @@ public sealed class AppSettings
     /// <summary>Position de la bande de gestion. -1 = centrée au premier lancement.</summary>
     public double BarX { get; set; } = -1;
     public double BarY { get; set; } = 16;
+
+    /// <summary>Déplacer un tiroir déplace tout le groupe.</summary>
+    public bool MagnetAll { get; set; }
 }
 
 public sealed class ZoneConfig

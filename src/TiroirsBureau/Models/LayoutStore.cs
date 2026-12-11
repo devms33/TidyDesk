@@ -52,6 +52,14 @@ public static class LayoutStore
         }
     }
 
+    /// <summary>Repart d'une disposition neuve (bouton « Défaut »).</summary>
+    public static Layout Reset()
+    {
+        Layout fresh = CreateDefault();
+        Save(fresh);
+        return fresh;
+    }
+
     private static void TryBackupBroken()
     {
         try

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using TiroirsBureau.Interop;
@@ -41,6 +42,15 @@ public sealed class ZoneWindow : Window
     private Point _dragOffset;
     private Popup? _addPopup;
     private Popup? _optionsPopup;
+    private Popup? _sizePopup;
+
+    private StackPanel _titleHost = null!;
+    private Border _titleBorder = null!;
+    private bool _renaming;
+    private DateTime _lastTitleClick = DateTime.MinValue;
+    private double _dragStartX;
+    private double _dragStartY;
+    private IReadOnlyDictionary<ZoneConfig, Point>? _magnetSnapshot;
 
     [Flags]
     private enum Edges
@@ -140,6 +150,29 @@ public sealed class ZoneWindow : Window
             Save();
         };
 
+        _titleBorder = new Border
+        {
+            Background = Brushes.Transparent,
+            Child = _title,
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "Double-clic pour renommer"
+        };
+
+        _titleBorder.MouseLeftButtonDown += (_, e) =>
+        {
+            // Détection maison : le ClickCount de WPF n'est pas fiable dans une
+            // fenêtre non activable.
+            DateTime now = DateTime.UtcNow;
+            bool doubleClick = (now - _lastTitleClick).TotalMilliseconds < 450;
+            _lastTitleClick = doubleClick ? DateTime.MinValue : now;
+
+            if (!doubleClick) return;
+
+            e.Handled = true;
+            BeginRename();
+        };
+
         var titleLeft = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -148,7 +181,8 @@ public sealed class ZoneWindow : Window
         };
         titleLeft.Children.Add(_plusButton);
         titleLeft.Children.Add(_accent);
-        titleLeft.Children.Add(_title);
+        titleLeft.Children.Add(_titleBorder);
+        _titleHost = titleLeft;
 
         var titleRight = new StackPanel
         {
@@ -409,10 +443,36 @@ public sealed class ZoneWindow : Window
         tile.MouseEnter += (_, _) => tile.Background = ColorUtil.Brush("#FFFFFF", 0.10);
         tile.MouseLeave += (_, _) => tile.Background = Brushes.Transparent;
 
+        // Double-clic sur le nom = régler la taille des icônes.
+        DateTime lastLabelClick = DateTime.MinValue;
+        text.Background = Brushes.Transparent;
+
+        text.MouseLeftButtonDown += (_, e) =>
+        {
+            DateTime now = DateTime.UtcNow;
+            bool doubleClick = (now - lastLabelClick).TotalMilliseconds < 450;
+            lastLabelClick = doubleClick ? DateTime.MinValue : now;
+
+            if (!doubleClick) return;
+
+            e.Handled = true;
+            ShowIconSizePopup(tile);
+        };
+
+        // Clic droit = vrai menu contextuel de l'Explorateur + « Retirer ».
+        tile.MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            ShowItemMenu(item);
+        };
+
+        DateTime lastTileClick = DateTime.MinValue;
+
         if (_layout.Settings.Activation == "single")
         {
             tile.MouseLeftButtonUp += (_, e) =>
             {
+                if (IsDescendantOf(e.OriginalSource, text)) return;
                 e.Handled = true;
                 Launch(item);
             };
@@ -421,7 +481,14 @@ public sealed class ZoneWindow : Window
         {
             tile.MouseLeftButtonDown += (_, e) =>
             {
-                if (e.ClickCount != 2) return;
+                if (IsDescendantOf(e.OriginalSource, text)) return;
+
+                DateTime now = DateTime.UtcNow;
+                bool doubleClick = (now - lastTileClick).TotalMilliseconds < 450;
+                lastTileClick = doubleClick ? DateTime.MinValue : now;
+
+                if (!doubleClick) return;
+
                 e.Handled = true;
                 Launch(item);
             };
@@ -470,6 +537,9 @@ public sealed class ZoneWindow : Window
 
         _dragging = true;
         _dragOffset = e.GetPosition(this);
+        _dragStartX = Left;
+        _dragStartY = Top;
+        _magnetSnapshot = _layout.Settings.MagnetAll ? App.SnapshotPositions() : null;
         ((UIElement)sender).CaptureMouse();
         e.Handled = true;
     }
@@ -483,6 +553,15 @@ public sealed class ZoneWindow : Window
 
         double targetLeft = screen.X / dpi.DpiScaleX - _dragOffset.X;
         double targetTop = screen.Y / dpi.DpiScaleY - _dragOffset.Y;
+
+        // Mode aimanté : le groupe entier suit le mouvement.
+        if (_magnetSnapshot is not null)
+        {
+            Left = targetLeft;
+            Top = targetTop;
+            App.OffsetOthers(_zone, Left - _dragStartX, Top - _dragStartY, _magnetSnapshot);
+            return;
+        }
 
         List<Rect> others = App.OtherRects(_zone).ToList();
 
@@ -513,7 +592,20 @@ public sealed class ZoneWindow : Window
         if (!_dragging) return;
 
         _dragging = false;
+        bool magnetic = _magnetSnapshot is not null;
+        _magnetSnapshot = null;
+
         ((UIElement)sender).ReleaseMouseCapture();
+
+        if (magnetic)
+        {
+            // Le groupe a bougé d'un bloc : rien à résoudre, on aligne juste.
+            _zone.X = Left;
+            _zone.Y = Top;
+            App.SnapGroup();
+            Save();
+            return;
+        }
 
         // On ne lâche pas le tiroir n'importe où : la grille invisible
         // cherche le créneau libre le plus proche.
@@ -660,10 +752,196 @@ public sealed class ZoneWindow : Window
 
     // ------------------------------------------------------------- panneaux
 
+    // ------------------------------------------------------------- renommage
+
+    private void BeginRename()
+    {
+        if (_renaming) return;
+        _renaming = true;
+
+        // Une fenêtre non activable ne reçoit pas le clavier : on l'active
+        // le temps de la saisie.
+        _layer.SetNoActivate(false);
+        try { Activate(); } catch { }
+
+        var box = new TextBox
+        {
+            Text = _zone.Title,
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = ColorUtil.Brush("#FFFFFF", 0.95),
+            Background = ColorUtil.Brush("#000000", 0.45),
+            BorderThickness = new Thickness(1),
+            BorderBrush = ColorUtil.Brush(_zone.Style.Accent, 0.7),
+            Padding = new Thickness(5, 1, 5, 1),
+            MinWidth = 110,
+            MaxWidth = 240
+        };
+
+        int index = _titleHost.Children.IndexOf(_titleBorder);
+        if (index < 0) { _renaming = false; return; }
+
+        _titleBorder.Child = box;
+
+        bool closed = false;
+        void Finish(bool save)
+        {
+            if (closed) return;
+            closed = true;
+            _renaming = false;
+
+            if (save && !string.IsNullOrWhiteSpace(box.Text))
+            {
+                _zone.Title = box.Text.Trim();
+                Title = _zone.Title;
+            }
+
+            _title.Text = _zone.Title.ToUpperInvariant();
+            _titleBorder.Child = _title;
+            _layer.SetNoActivate(true);
+            Save();
+        }
+
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) { e.Handled = true; Finish(true); }
+            else if (e.Key == Key.Escape) { e.Handled = true; Finish(false); }
+        };
+
+        box.LostFocus += (_, _) => Finish(true);
+
+        try { box.Focus(); box.SelectAll(); } catch { }
+    }
+
+    // ------------------------------------------------------------- menu d'icône
+
+    private void ShowItemMenu(ItemConfig item)
+    {
+        if (!File.Exists(item.Path) && !System.IO.Directory.Exists(item.Path))
+        {
+            // La cible a disparu : on propose simplement de retirer la tuile.
+            if (!ConfirmDialog.Ask("Icône introuvable", $"{item.Label ?? item.Path}\n\nLe fichier n'existe plus. Retirer la tuile ?", "Retirer"))
+                return;
+
+            _zone.Items.Remove(item);
+            RefreshItems();
+            Save();
+            return;
+        }
+
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+
+        // Le menu natif a besoin d'une fenêtre au premier plan pour se fermer
+        // correctement au clic extérieur.
+        _layer.SetNoActivate(false);
+
+        try
+        {
+            var hook = new ShellContextMenu.MenuMessageHook(hwnd);
+            bool remove = ShellContextMenu.Show(item.Path, hwnd, hook);
+
+            if (remove)
+            {
+                _zone.Items.Remove(item);
+                RefreshItems();
+                Save();
+            }
+        }
+        finally
+        {
+            _layer.SetNoActivate(true);
+        }
+    }
+
+    // ------------------------------------------------------------- taille
+
+    private void ShowIconSizePopup(FrameworkElement anchor)
+    {
+        if (_sizePopup is { IsOpen: true })
+        {
+            _sizePopup.IsOpen = false;
+            return;
+        }
+
+        ClosePopups();
+
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Taille des icônes",
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = ColorUtil.Brush("#FFFFFF", 0.9),
+            Margin = new Thickness(2, 0, 0, 10)
+        });
+
+        var row = new WrapPanel();
+
+        foreach (double size in new[] { 28.0, 36, 44, 52, 64, 80 })
+        {
+            double value = size;
+            bool active = Math.Abs(_zone.Layout.IconSize - value) < 0.5;
+
+            var label = new TextBlock
+            {
+                Text = $"{value:0}",
+                FontSize = 11.5,
+                Foreground = active ? ColorUtil.Brush("#101018") : ColorUtil.Brush("#FFFFFF", 0.85)
+            };
+
+            var chip = new Border
+            {
+                CornerRadius = new CornerRadius(7),
+                Padding = new Thickness(10, 4, 10, 4),
+                Margin = new Thickness(0, 0, 6, 6),
+                Cursor = Cursors.Hand,
+                Background = active
+                    ? ColorUtil.Brush(_zone.Style.Accent, 1.0)
+                    : ColorUtil.Brush("#FFFFFF", 0.08),
+                Child = label
+            };
+
+            chip.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                _zone.Layout.IconSize = value;
+                RefreshItems();
+                Save();
+                ShowIconSizePopup(anchor);
+            };
+
+            row.Children.Add(chip);
+        }
+
+        panel.Children.Add(row);
+
+        _sizePopup = BuildPopup(anchor, new Border { Width = 220, Child = panel });
+        _sizePopup.Closed += (_, _) => _sizePopup = null;
+        _sizePopup.IsOpen = true;
+    }
+
+    private static bool IsDescendantOf(object? source, DependencyObject ancestor)
+    {
+        var current = source as DependencyObject;
+
+        while (current is not null)
+        {
+            if (ReferenceEquals(current, ancestor)) return true;
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+
+        return false;
+    }
+
     private void ClosePopups()
     {
         if (_addPopup is not null) _addPopup.IsOpen = false;
         if (_optionsPopup is not null) _optionsPopup.IsOpen = false;
+        if (_sizePopup is not null) _sizePopup.IsOpen = false;
     }
 
     private Popup BuildPopup(FrameworkElement anchor, FrameworkElement content)
@@ -713,7 +991,14 @@ public sealed class ZoneWindow : Window
                 ClosePopups();
                 ShowAddPopup(_plusButton);
             },
-            deleteZone: () => App.DeleteZone(_zone));
+            deleteZone: () => App.DeleteZone(_zone),
+            rename: name =>
+            {
+                _zone.Title = name;
+                _title.Text = name.ToUpperInvariant();
+                Title = name;
+                Save();
+            });
 
         var scroll = new ScrollViewer
         {
@@ -881,6 +1166,8 @@ public sealed class ZoneWindow : Window
 
     private void ApplyAll()
     {
+        _title.Text = _zone.Title.ToUpperInvariant();
+        Title = _zone.Title;
         ApplyStyle();
         RefreshItems();
         if (!_zone.Collapsed) _zone.Height = Height;
@@ -895,9 +1182,19 @@ public sealed class ZoneWindow : Window
         Left = _zone.X;
         Top = _zone.Y;
 
+        _title.Text = _zone.Title.ToUpperInvariant();
+        Title = _zone.Title;
+
         ApplyStyle();
         ApplyCollapsed();
         RefreshItems();
+    }
+
+    /// <summary>Déplacement léger, sans reconstruire le contenu (mode aimanté).</summary>
+    public void MoveTo(double x, double y)
+    {
+        Left = x;
+        Top = y;
     }
 
     private void Save() => _onChanged();

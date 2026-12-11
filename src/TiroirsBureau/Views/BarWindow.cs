@@ -11,7 +11,6 @@ namespace TiroirsBureau.Views;
 /// <summary>
 /// Bande de gestion posée en haut du bureau. Elle pilote l'ensemble des
 /// tiroirs : création, personnalisation globale, rangement, icônes, sortie.
-/// Les actions individuelles restent dans le panneau ⚙ de chaque tiroir.
 /// </summary>
 public sealed class BarWindow : Window
 {
@@ -44,7 +43,7 @@ public sealed class BarWindow : Window
         FrameworkElement bar = BuildBar();
 
         bar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double width = bar.DesiredSize.Width > 10 ? Math.Ceiling(bar.DesiredSize.Width) : 620;
+        double width = bar.DesiredSize.Width > 10 ? Math.Ceiling(bar.DesiredSize.Width) : 660;
         double height = bar.DesiredSize.Height > 10 ? Math.Ceiling(bar.DesiredSize.Height) : 46;
 
         Width = width;
@@ -73,18 +72,13 @@ public sealed class BarWindow : Window
 
         content.Children.Add(Chip("＋  Tiroir", App.CreateZone));
         content.Children.Add(Chip("🎨  Tout personnaliser", ShowGlobalOptions));
-        content.Children.Add(Chip("▦  Ranger", () =>
-        {
-            Services.ScreenLayout.Tile(_layout.Zones.ToList());
-            App.ApplyLayout();
-        }));
-        content.Children.Add(Chip("👁  Icônes Windows", () =>
-        {
-            Interop.Native.ToggleDesktopIcons();
-        }));
+        content.Children.Add(Chip("▤  Ranger", () => Tile(vertical: false)));
+        content.Children.Add(Chip("▥  Ranger", () => Tile(vertical: true)));
+        content.Children.Add(Chip("👁  Icônes Windows", App.ToggleNativeIcons));
+        content.Children.Add(Chip("↺  Défaut", ResetAll));
 
         content.Children.Add(VerticalRule());
-        content.Children.Add(Chip("✕", () => Application.Current.Shutdown(), danger: true));
+        content.Children.Add(Chip("✕", Quit, danger: true));
 
         var frame = new Border
         {
@@ -96,12 +90,53 @@ public sealed class BarWindow : Window
             Child = content
         };
 
-        // Toute la surface de la bande la déplace, sauf les boutons.
         frame.MouseLeftButtonDown += OnBarMouseDown;
         frame.MouseMove += OnBarMouseMove;
         frame.MouseLeftButtonUp += OnBarMouseUp;
 
         return frame;
+    }
+
+    // ------------------------------------------------------------- actions
+
+    private static void Log(string message)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(Models.LayoutStore.Directory);
+            System.IO.File.AppendAllText(
+                System.IO.Path.Combine(Models.LayoutStore.Directory, "bar.log"),
+                $"{DateTime.Now:HH:mm:ss.fff} {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    private void Tile(bool vertical)
+    {
+        Services.ScreenLayout.Tile(_layout.Zones.ToList(), vertical, App.BarBottom + 40);
+        App.ApplyLayout();
+    }
+
+    private void ResetAll()
+    {
+        if (!ConfirmDialog.Ask(
+                "Réinitialiser",
+                "Tous les tiroirs, positions et réglages seront remplacés par la disposition d'origine.\n\nLes fichiers du bureau ne sont pas touchés.",
+                "Réinitialiser"))
+            return;
+
+        App.ResetLayout();
+    }
+
+    private void Quit()
+    {
+        if (!ConfirmDialog.Ask(
+                "Quitter TiroirsBureau",
+                "Fermer l'application ?\n\nLes icônes Windows seront rétablies.",
+                "Quitter"))
+            return;
+
+        Application.Current.Shutdown();
     }
 
     // ------------------------------------------------------------- éléments
@@ -117,15 +152,38 @@ public sealed class BarWindow : Window
         IsHitTestVisible = false
     };
 
-    private static UIElement Brand() => new TextBlock
+    private UIElement Brand()
     {
-        Text = "TIROIRS BUREAU",
-        FontSize = 10.5,
-        FontWeight = FontWeights.Bold,
-        Foreground = ColorUtil.Brush("#FFFFFF", 0.65),
-        VerticalAlignment = VerticalAlignment.Center,
-        Margin = new Thickness(0, 0, 4, 0)
-    };
+        var label = new TextBlock
+        {
+            Text = "TIROIRS BUREAU",
+            FontSize = 10.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = ColorUtil.Brush("#FFFFFF", 0.65),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var brand = new Border
+        {
+            CornerRadius = new CornerRadius(7),
+            Padding = new Thickness(3, 2, 6, 2),
+            Cursor = Cursors.Hand,
+            Background = Brushes.Transparent,
+            Child = label,
+            Tag = NoDrag,
+            ToolTip = "À propos"
+        };
+
+        brand.MouseEnter += (_, _) => label.Foreground = ColorUtil.Brush("#FFFFFF", 0.95);
+        brand.MouseLeave += (_, _) => label.Foreground = ColorUtil.Brush("#FFFFFF", 0.65);
+        brand.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            new AboutWindow().ShowDialog();
+        };
+
+        return brand;
+    }
 
     private static UIElement VerticalRule() => new Border
     {
@@ -229,10 +287,10 @@ public sealed class BarWindow : Window
             return;
         }
 
-        _layer.SetNoActivate(false);
-
         List<ZoneConfig> zones = _layout.Zones.ToList();
         if (zones.Count == 0) return;
+
+        _layer.SetNoActivate(false);
 
         var panel = new OptionsPanel(
             _layout,
@@ -279,3 +337,5 @@ public sealed class BarWindow : Window
         _popup.IsOpen = true;
     }
 }
+
+

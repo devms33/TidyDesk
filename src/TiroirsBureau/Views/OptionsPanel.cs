@@ -18,6 +18,7 @@ public sealed class OptionsPanel : StackPanel
     private readonly Action _apply;
     private readonly Action? _addIcons;
     private readonly Action? _deleteZone;
+    private readonly Action<string>? _rename;
 
     public OptionsPanel(
         Layout layout,
@@ -25,7 +26,8 @@ public sealed class OptionsPanel : StackPanel
         bool single,
         Action apply,
         Action? addIcons = null,
-        Action? deleteZone = null)
+        Action? deleteZone = null,
+        Action<string>? rename = null)
     {
         _layout = layout;
         _zones = zones;
@@ -33,6 +35,7 @@ public sealed class OptionsPanel : StackPanel
         _apply = apply;
         _addIcons = addIcons;
         _deleteZone = deleteZone;
+        _rename = rename;
 
         Build();
     }
@@ -44,6 +47,27 @@ public sealed class OptionsPanel : StackPanel
         Children.Add(Header(_single
             ? "PERSONNALISATION"
             : $"TOUS LES TIROIRS  ·  {_zones.Count}"));
+
+        if (_single && _rename is not null)
+        {
+            Children.Add(Label("Nom du tiroir"));
+
+            var box = new TextBox
+            {
+                Text = _zones[0].Title,
+                FontSize = 12,
+                Padding = new Thickness(8, 5, 8, 5),
+                Margin = new Thickness(0, 0, 0, 8),
+                BorderThickness = new Thickness(1),
+                BorderBrush = ColorUtil.Brush("#FFFFFF", 0.18),
+                Background = ColorUtil.Brush("#000000", 0.35),
+                Foreground = ColorUtil.Brush("#FFFFFF", 0.95),
+                CaretBrush = ColorUtil.Brush("#FFFFFF", 0.95)
+            };
+
+            box.TextChanged += (_, _) => _rename(box.Text);
+            Children.Add(box);
+        }
 
         Children.Add(Label("Transparence"));
         Children.Add(Row(
@@ -83,6 +107,13 @@ public sealed class OptionsPanel : StackPanel
             Chip("Simple clic", _layout.Settings.Activation == "single", () => Activation("single")),
             Chip("Double-clic", _layout.Settings.Activation == "double", () => Activation("double"))));
 
+        Children.Add(Label("Taille des icônes"));
+        Children.Add(Row(
+            Chip("S", All(z => Math.Abs(z.Layout.IconSize - 28) < 0.5), () => IconSize(28)),
+            Chip("M", All(z => Math.Abs(z.Layout.IconSize - 44) < 0.5), () => IconSize(44)),
+            Chip("L", All(z => Math.Abs(z.Layout.IconSize - 56) < 0.5), () => IconSize(56)),
+            Chip("XL", All(z => Math.Abs(z.Layout.IconSize - 72) < 0.5), () => IconSize(72))));
+
         Children.Add(Label("Comportement"));
         Children.Add(Row(
             Chip("Verrouillés", All(z => z.Locked), () =>
@@ -96,6 +127,11 @@ public sealed class OptionsPanel : StackPanel
                 bool target = !All(z => z.Style.Shadow);
                 foreach (ZoneConfig zone in _zones) zone.Style.Shadow = target;
                 Commit();
+            }),
+            Chip("Aimanté", _layout.Settings.MagnetAll, () =>
+            {
+                _layout.Settings.MagnetAll = !_layout.Settings.MagnetAll;
+                Commit();
             })));
 
         Children.Add(SeparatorLine());
@@ -108,7 +144,7 @@ public sealed class OptionsPanel : StackPanel
             () =>
             {
                 List<ZoneConfig> all = _layout.Zones.ToList();
-                Services.ScreenLayout.Tile(all);
+                Services.ScreenLayout.Tile(all, vertical: false, App.BarBottom + 40);
                 Commit();
             }));
 
@@ -136,6 +172,12 @@ public sealed class OptionsPanel : StackPanel
     private void Width(double width)
     {
         foreach (ZoneConfig zone in _zones) zone.Width = width;
+        Commit();
+    }
+
+    private void IconSize(double size)
+    {
+        foreach (ZoneConfig zone in _zones) zone.Layout.IconSize = size;
         Commit();
     }
 

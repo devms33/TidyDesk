@@ -53,35 +53,63 @@ public static class ScreenLayout
         return candidate;
     }
 
-    /// <summary>Range tous les tiroirs en lignes successives, sans chevauchement.</summary>
-    public static void Tile(IReadOnlyList<ZoneConfig> zones)
+    /// <summary>Range tous les tiroirs sans chevauchement, à partir de <paramref name="topInset"/>.</summary>
+    public static void Tile(IReadOnlyList<ZoneConfig> zones, bool vertical, double topInset)
     {
         const double margin = 56;
         const double spacing = 16;
 
         double screenWidth = SystemParameters.PrimaryScreenWidth;
-        double x = margin;
-        double y = margin;
-        double rowHeight = 0;
+        double screenHeight = SystemParameters.PrimaryScreenHeight;
+
+        if (!vertical)
+        {
+            double x = margin, y = topInset, rowHeight = 0;
+
+            foreach (ZoneConfig zone in zones)
+            {
+                double height = zone.Collapsed ? 38 : zone.Height;
+
+                if (x + zone.Width > screenWidth - margin)
+                {
+                    x = margin;
+                    y += rowHeight + spacing;
+                    rowHeight = 0;
+                }
+
+                zone.X = SnapValue(x);
+                zone.Y = SnapValue(y);
+
+                x += zone.Width + spacing;
+                rowHeight = Math.Max(rowHeight, height);
+            }
+
+            return;
+        }
+
+        double cx = margin, cy = topInset, columnWidth = 0;
 
         foreach (ZoneConfig zone in zones)
         {
             double height = zone.Collapsed ? 38 : zone.Height;
 
-            if (x + zone.Width > screenWidth - margin)
+            if (cy + height > screenHeight - margin)
             {
-                x = margin;
-                y += rowHeight + spacing;
-                rowHeight = 0;
+                cy = topInset;
+                cx += columnWidth + spacing;
+                columnWidth = 0;
             }
 
-            zone.X = Math.Round(x / GridSize) * GridSize;
-            zone.Y = Math.Round(y / GridSize) * GridSize;
+            zone.X = SnapValue(cx);
+            zone.Y = SnapValue(cy);
 
-            x += zone.Width + spacing;
-            rowHeight = Math.Max(rowHeight, height);
+            cy += height + spacing;
+            columnWidth = Math.Max(columnWidth, zone.Width);
         }
     }
+
+    private static double SnapValue(double value) =>
+        Math.Round(value / GridSize) * GridSize;
 
     public static Rect Clamp(Rect rect)
     {
