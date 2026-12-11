@@ -62,26 +62,21 @@ L'application n'est qu'une vue. La désinstaller remet tout comme avant.
 
 ## Personnalisation
 
-Chaque tiroir a une barre de titre complète : `+` (ajouter des icônes),
-le titre, puis à droite `⚙` (personnalisation) et `⌄` (replier).
-Toute la largeur de la barre sert à déplacer la fenêtre, sauf les boutons.
+Une **bande de gestion** est posée en haut du bureau et pilote l'ensemble :
 
-Le panneau `⚙` s'applique **en direct** :
+`+ Tiroir` · `🎨 Tout personnaliser` · `▦ Ranger` · `👁 Icônes Windows` · `✕`
 
-| Réglage | Options |
-|---|---|
-| Transparence | 40 / 55 / 70 / 85 / 100 % |
-| Couleur d'accent | 8 teintes |
-| Disposition | Grille · Rangée · Colonne |
-| Alignement | Début · Centre · Fin |
-| Largeur | 280 · 360 · 460 · 560 |
-| Ouverture au clic | Simple · Double |
-| Comportement | Verrouillage, ombre |
-| Actions | Ajouter des icônes, nouveau tiroir, supprimer, quitter |
+Elle s'applique à **tous les tiroirs à la fois** (transparence, accent,
+disposition, alignement, largeur, clic, verrou, ombre) et se déplace à la souris.
 
-Les tiroirs ne se chevauchent jamais : une grille invisible de 24 px aligne les
-positions et repousse tout emplacement en collision vers le créneau libre le
-plus proche, y compris quand on lâche un tiroir sur un autre.
+Chaque tiroir garde en plus une barre de titre : `+` (ajouter), titre, `⚙`
+(personnalisation du seul tiroir) et `⌄` (replier). Toute la largeur de la barre
+sert à déplacer la fenêtre, sauf les boutons.
+
+Les tiroirs se **redimensionnent par les 4 côtés et les 4 coins**.
+
+Ils ne se chevauchent jamais : grille invisible de 24 px, et le déplacement
+**bloque** au contact d'un voisin au lieu de le traverser.
 
 À l'ouverture, les icônes natives du bureau sont masquées et restaurées à la
 fermeture (`%APPDATA%\TiroirsBureau\icons-hidden-by-app` sert de marqueur pour

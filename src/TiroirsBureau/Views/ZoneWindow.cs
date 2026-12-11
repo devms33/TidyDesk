@@ -42,6 +42,21 @@ public sealed class ZoneWindow : Window
     private Popup? _addPopup;
     private Popup? _optionsPopup;
 
+    [Flags]
+    private enum Edges
+    {
+        None = 0,
+        Left = 1,
+        Top = 2,
+        Right = 4,
+        Bottom = 8
+    }
+
+    private bool _resizing;
+    private Edges _resizeEdges;
+    private Point _resizeStart;
+    private Rect _resizeRect;
+
     public ZoneConfig Zone => _zone;
 
     public ZoneWindow(Layout layout, ZoneConfig zone, Action onChanged)
@@ -203,7 +218,10 @@ public sealed class ZoneWindow : Window
             ShowOptions(_optionsButton);
         };
 
-        Content = _frame;
+        var windowRoot = new Grid();
+        windowRoot.Children.Add(_frame);
+        windowRoot.Children.Add(BuildResizeOverlay());
+        Content = windowRoot;
 
         ApplyStyle();
         ApplyCollapsed();
@@ -463,9 +481,32 @@ public sealed class ZoneWindow : Window
         Point screen = PointToScreen(e.GetPosition(this));
         DpiScale dpi = VisualTreeHelper.GetDpi(this);
 
-        Left = Math.Round(screen.X / dpi.DpiScaleX - _dragOffset.X);
-        Top = Math.Round(screen.Y / dpi.DpiScaleY - _dragOffset.Y);
+        double targetLeft = screen.X / dpi.DpiScaleX - _dragOffset.X;
+        double targetTop = screen.Y / dpi.DpiScaleY - _dragOffset.Y;
+
+        List<Rect> others = App.OtherRects(_zone).ToList();
+
+        // Déjà en chevauchement (après un redimensionnement, une création…) :
+        // on laisse sortir librement, sinon le tiroir serait prisonnier.
+        if (others.Any(o => ScreenLayout.Overlaps(new Rect(Left, Top, Width, Height), o)))
+        {
+            Left = targetLeft;
+            Top = targetTop;
+            return;
+        }
+
+        // Blocage axe par axe : on glisse le long de l'autre tiroir au lieu
+        // de le traverser.
+        if (!Collides(targetLeft, Top)) Left = targetLeft;
+        if (!Collides(Left, targetTop)) Top = targetTop;
     }
+
+    private bool Collides(double left, double top) =>
+        App.OtherRects(_zone).Any(o =>
+            ScreenLayout.Overlaps(new Rect(left, top, Width, Height), o));
+
+    private static double SnapEdge(double value) =>
+        Math.Round(value / ScreenLayout.GridSize) * ScreenLayout.GridSize;
 
     private void OnTitleMouseUp(object sender, MouseButtonEventArgs e)
     {
@@ -483,6 +524,136 @@ public sealed class ZoneWindow : Window
         Top = resolved.Y;
         _zone.X = resolved.X;
         _zone.Y = resolved.Y;
+
+        Save();
+    }
+
+    // ------------------------------------------------------------- redimension
+
+    private FrameworkElement BuildResizeOverlay()
+    {
+        var overlay = new Grid();
+
+        Border Strip(Edges edges, Cursor cursor, double width, double height,
+            HorizontalAlignment horizontal, VerticalAlignment vertical, Thickness margin)
+        {
+            var strip = new Border
+            {
+                Width = width,
+                Height = height,
+                HorizontalAlignment = horizontal,
+                VerticalAlignment = vertical,
+                Margin = margin,
+                Background = Brushes.Transparent,
+                Cursor = cursor
+            };
+
+            strip.MouseLeftButtonDown += (_, e) => BeginResize(edges, e);
+            strip.MouseMove += OnResizeMove;
+            strip.MouseLeftButtonUp += OnResizeEnd;
+
+            return strip;
+        }
+
+        const double edge = 5;
+        const double corner = 14;
+
+        overlay.Children.Add(Strip(Edges.Top, Cursors.SizeNS, double.NaN, edge, HorizontalAlignment.Stretch, VerticalAlignment.Top, new Thickness(14, 0, 14, 0)));
+        overlay.Children.Add(Strip(Edges.Bottom, Cursors.SizeNS, double.NaN, edge, HorizontalAlignment.Stretch, VerticalAlignment.Bottom, new Thickness(14, 0, 14, 0)));
+        overlay.Children.Add(Strip(Edges.Left, Cursors.SizeWE, edge, double.NaN, HorizontalAlignment.Left, VerticalAlignment.Stretch, new Thickness(0, 14, 0, 14)));
+        overlay.Children.Add(Strip(Edges.Right, Cursors.SizeWE, edge, double.NaN, HorizontalAlignment.Right, VerticalAlignment.Stretch, new Thickness(0, 14, 0, 14)));
+
+        overlay.Children.Add(Strip(Edges.Top | Edges.Left, Cursors.SizeNWSE, corner, corner, HorizontalAlignment.Left, VerticalAlignment.Top, new Thickness(0)));
+        overlay.Children.Add(Strip(Edges.Top | Edges.Right, Cursors.SizeNESW, corner, corner, HorizontalAlignment.Right, VerticalAlignment.Top, new Thickness(0)));
+        overlay.Children.Add(Strip(Edges.Bottom | Edges.Left, Cursors.SizeNESW, corner, corner, HorizontalAlignment.Left, VerticalAlignment.Bottom, new Thickness(0)));
+        overlay.Children.Add(Strip(Edges.Bottom | Edges.Right, Cursors.SizeNWSE, corner, corner, HorizontalAlignment.Right, VerticalAlignment.Bottom, new Thickness(0)));
+
+        return overlay;
+    }
+
+    private void BeginResize(Edges edges, MouseButtonEventArgs e)
+    {
+        if (_zone.Collapsed && (edges & (Edges.Top | Edges.Bottom)) != 0)
+        {
+            _zone.Collapsed = false;
+            ApplyCollapsed();
+        }
+
+        _resizing = true;
+        _resizeEdges = edges;
+        _resizeStart = PointToScreen(e.GetPosition(this));
+        _resizeRect = new Rect(Left, Top, Width, Height);
+
+        ((UIElement)e.Source).CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnResizeMove(object sender, MouseEventArgs e)
+    {
+        if (!_resizing) return;
+
+        Point screen = PointToScreen(e.GetPosition(this));
+        DpiScale dpi = VisualTreeHelper.GetDpi(this);
+
+        double dx = (screen.X - _resizeStart.X) / dpi.DpiScaleX;
+        double dy = (screen.Y - _resizeStart.Y) / dpi.DpiScaleY;
+
+        Rect rect = _resizeRect;
+
+        if (_resizeEdges.HasFlag(Edges.Left)) { rect.X += dx; rect.Width -= dx; }
+        if (_resizeEdges.HasFlag(Edges.Top)) { rect.Y += dy; rect.Height -= dy; }
+        if (_resizeEdges.HasFlag(Edges.Right)) rect.Width += dx;
+        if (_resizeEdges.HasFlag(Edges.Bottom)) rect.Height += dy;
+
+        if (rect.Width < ScreenLayout.MinWidth)
+        {
+            if (_resizeEdges.HasFlag(Edges.Left))
+                rect.X = _resizeRect.Right - ScreenLayout.MinWidth;
+            rect.Width = ScreenLayout.MinWidth;
+        }
+
+        if (rect.Height < ScreenLayout.MinHeight)
+        {
+            if (_resizeEdges.HasFlag(Edges.Top))
+                rect.Y = _resizeRect.Bottom - ScreenLayout.MinHeight;
+            rect.Height = ScreenLayout.MinHeight;
+        }
+
+        // On n'aligne que les bords réellement tirés : sinon un étirement
+        // horizontal décalerait aussi la hauteur.
+        double left = rect.X;
+        double top = rect.Y;
+        double right = rect.X + rect.Width;
+        double bottom = rect.Y + rect.Height;
+
+        if (_resizeEdges.HasFlag(Edges.Left)) left = SnapEdge(left);
+        if (_resizeEdges.HasFlag(Edges.Right)) right = SnapEdge(right);
+        if (_resizeEdges.HasFlag(Edges.Top)) top = SnapEdge(top);
+        if (_resizeEdges.HasFlag(Edges.Bottom)) bottom = SnapEdge(bottom);
+
+        rect = new Rect(left, top, Math.Max(ScreenLayout.MinWidth, right - left), Math.Max(ScreenLayout.MinHeight, bottom - top));
+
+        // On ne s'étire pas dans un voisin.
+        if (App.OtherRects(_zone).Any(o => ScreenLayout.Overlaps(rect, o)))
+            return;
+
+        Left = rect.X;
+        Top = rect.Y;
+        Width = rect.Width;
+        Height = rect.Height;
+    }
+
+    private void OnResizeEnd(object sender, MouseButtonEventArgs e)
+    {
+        if (!_resizing) return;
+
+        _resizing = false;
+        ((UIElement)sender).ReleaseMouseCapture();
+
+        _zone.X = Left;
+        _zone.Y = Top;
+        _zone.Width = Width;
+        if (!_zone.Collapsed) _zone.Height = Height;
 
         Save();
     }
@@ -534,14 +705,14 @@ public sealed class ZoneWindow : Window
 
         var panel = new OptionsPanel(
             _layout,
-            _zone,
+            new[] { _zone },
+            single: true,
             apply: ApplyAll,
             addIcons: () =>
             {
                 ClosePopups();
                 ShowAddPopup(_plusButton);
             },
-            createZone: App.CreateZone,
             deleteZone: () => App.DeleteZone(_zone));
 
         var scroll = new ScrollViewer
@@ -577,7 +748,7 @@ public sealed class ZoneWindow : Window
         ClosePopups();
         _layer.SetNoActivate(false);
 
-        IReadOnlyList<ShortcutInfo> all = DesktopCatalog.Enumerate();
+        IReadOnlyList<DesktopEntry> all = DesktopCatalog.Enumerate();
         var inZone = new HashSet<string>(
             _zone.Items.Select(i => i.Path), StringComparer.OrdinalIgnoreCase);
 
@@ -601,7 +772,7 @@ public sealed class ZoneWindow : Window
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
 
-        FrameworkElement BuildRow(ShortcutInfo shortcut)
+        FrameworkElement BuildRow(DesktopEntry shortcut)
         {
             BitmapSource? icon = null;
             try { icon = IconExtractor.Get(shortcut.Path, 28); } catch { }
@@ -622,7 +793,8 @@ public sealed class ZoneWindow : Window
             {
                 Text = shortcut.Name,
                 FontSize = 12,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                FontWeight = shortcut.IsFolder ? FontWeights.SemiBold : FontWeights.Normal
             });
 
             var check = new CheckBox
@@ -659,7 +831,7 @@ public sealed class ZoneWindow : Window
             list.Children.Clear();
             string filter = search.Text.Trim();
 
-            foreach (ShortcutInfo shortcut in all)
+            foreach (DesktopEntry shortcut in all)
             {
                 if (filter.Length > 0 &&
                     !shortcut.Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase))
@@ -702,7 +874,9 @@ public sealed class ZoneWindow : Window
         };
 
         _addPopup.IsOpen = true;
-        search.Focus();
+
+        // Le focus peut échouer sur une fenêtre non activable : ce n'est pas fatal.
+        try { search.Focus(); } catch { }
     }
 
     private void ApplyAll()
@@ -711,6 +885,19 @@ public sealed class ZoneWindow : Window
         RefreshItems();
         if (!_zone.Collapsed) _zone.Height = Height;
         Save();
+    }
+
+    /// <summary>Réapplique le modèle au tiroir (après un rangement global, par exemple).</summary>
+    public void SyncFromModel()
+    {
+        Width = _zone.Width;
+        Height = _zone.Collapsed ? TitleBarHeight : _zone.Height;
+        Left = _zone.X;
+        Top = _zone.Y;
+
+        ApplyStyle();
+        ApplyCollapsed();
+        RefreshItems();
     }
 
     private void Save() => _onChanged();

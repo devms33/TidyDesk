@@ -16,6 +16,10 @@ public sealed class AppSettings
 
     public int SnapGrid { get; set; } = 8;
     public bool HideNativeIcons { get; set; } = true;
+
+    /// <summary>Position de la bande de gestion. -1 = centrée au premier lancement.</summary>
+    public double BarX { get; set; } = -1;
+    public double BarY { get; set; } = 16;
 }
 
 public sealed class ZoneConfig

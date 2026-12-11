@@ -69,7 +69,10 @@ public static class LayoutStore
     private static Layout CreateDefault()
     {
         var layout = new Layout();
-        var shortcuts = Services.DesktopCatalog.Enumerate();
+        var shortcuts = Services.DesktopCatalog.Enumerate()
+            .OrderBy(s => s.IsFolder)              // raccourcis d'abord, dossiers ensuite
+            .ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
 
         var first = new ZoneConfig { Id = "dev", Title = "DÉVELOPPEMENT", X = 56, Y = 120, Width = 360 };
         first.Items.AddRange(shortcuts.Take(8).Select(s => new ItemConfig { Path = s.Path }));

@@ -2,21 +2,19 @@ using System.IO;
 
 namespace TiroirsBureau.Services;
 
-public sealed record ShortcutInfo(string Path, string Name, string Folder);
+/// <summary>Tout ce qui est posé sur le bureau : raccourcis, fichiers et dossiers.</summary>
+public sealed record DesktopEntry(string Path, string Name, bool IsFolder);
 
 /// <summary>
-/// Inventaire des raccourcis posés sur le bureau (utilisateur + public).
-/// C'est la source de la liste cochable du bouton « + » : plus besoin de
-/// glisser-déposer depuis le bureau, donc les icônes natives peuvent rester
-/// masquées sans bloquer l'utilisateur.
+/// Inventaire complet du bureau (utilisateur + public). Dossiers inclus :
+/// un dossier posé sur le bureau doit pouvoir être rangé dans un tiroir comme
+/// n'importe quel raccourci.
 /// </summary>
 public static class DesktopCatalog
 {
-    private static readonly string[] Extensions = [".lnk", ".url", ".exe", ".appref-ms"];
-
-    public static IReadOnlyList<ShortcutInfo> Enumerate()
+    public static IReadOnlyList<DesktopEntry> Enumerate()
     {
-        var results = new List<ShortcutInfo>();
+        var results = new List<DesktopEntry>();
 
         foreach (string dir in Folders())
         {
@@ -24,14 +22,18 @@ public static class DesktopCatalog
 
             try
             {
-                foreach (string file in Directory.EnumerateFiles(dir))
+                foreach (string entry in Directory.EnumerateFileSystemEntries(dir))
                 {
-                    if (!Extensions.Contains(Path.GetExtension(file).ToLowerInvariant())) continue;
+                    if (IsHidden(entry)) continue;
 
-                    string name = Path.GetFileNameWithoutExtension(file);
+                    bool isFolder = Directory.Exists(entry);
+                    string name = isFolder
+                        ? Path.GetFileName(entry)
+                        : Path.GetFileNameWithoutExtension(entry);
+
                     if (string.IsNullOrWhiteSpace(name)) continue;
 
-                    results.Add(new ShortcutInfo(file, name, Path.GetFileName(dir)));
+                    results.Add(new DesktopEntry(entry, name, isFolder));
                 }
             }
             catch
@@ -41,9 +43,10 @@ public static class DesktopCatalog
         }
 
         return results
-            .GroupBy(s => s.Path, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(e => e.Path, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.First())
-            .OrderBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
+            .OrderByDescending(e => e.IsFolder)
+            .ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
 
@@ -51,5 +54,18 @@ public static class DesktopCatalog
     {
         yield return Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
         yield return Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
+    }
+
+    private static bool IsHidden(string path)
+    {
+        try
+        {
+            FileAttributes attributes = File.GetAttributes(path);
+            return attributes.HasFlag(FileAttributes.Hidden) || attributes.HasFlag(FileAttributes.System);
+        }
+        catch
+        {
+            return true;
+        }
     }
 }

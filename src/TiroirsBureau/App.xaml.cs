@@ -34,6 +34,9 @@ public partial class App : Application
         foreach (ZoneConfig zone in _layout.Zones.ToList())
             OpenZone(zone);
 
+        var bar = new BarWindow(_layout);
+        bar.Show();
+
         if (_layout.Settings.HideNativeIcons)
             DesktopIcons.Hide();
     }
@@ -73,6 +76,15 @@ public partial class App : Application
 
         Windows.Remove(window);
         window.Close();
+    }
+
+    /// <summary>Réapplique le modèle à toutes les fenêtres (après un réglage global).</summary>
+    public static void ApplyLayout()
+    {
+        foreach (ZoneWindow window in Windows.ToList())
+            window.SyncFromModel();
+
+        LayoutStore.Save(_layout);
     }
 
     public static IEnumerable<Rect> OtherRects(ZoneConfig zone) =>
