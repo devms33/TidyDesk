@@ -138,7 +138,6 @@ public sealed class BarWindow : Window
             content.Children.Add(Chip("Rangement", ShowArrangeMenu, glyph: "\uE8A9"));
             content.Children.Add(Chip("Configurations", ShowPresetMenu, glyph: "\uE74E"));
             content.Children.Add(Chip("Icônes Windows", App.ToggleNativeIcons, glyph: "\uE890"));
-            content.Children.Add(Chip("Annuler", App.Undo, glyph: "\uE7A7"));
             content.Children.Add(VerticalRule());
             content.Children.Add(Chip(string.Empty, Quit, danger: true, glyph: "\uE711"));
         }
@@ -337,6 +336,7 @@ public sealed class BarWindow : Window
         };
 
         _popup.IsOpen = true;
+        PopupAutoCloser.Attach(_popup, new System.Windows.Interop.WindowInteropHelper(this).Handle);
     }
 
     private void ClosePopup()
@@ -415,6 +415,7 @@ public sealed class BarWindow : Window
         };
 
         _popup.IsOpen = true;
+        PopupAutoCloser.Attach(_popup, new System.Windows.Interop.WindowInteropHelper(this).Handle);
     }
 
     // ------------------------------------------------------------- éléments

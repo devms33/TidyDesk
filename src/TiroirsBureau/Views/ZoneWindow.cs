@@ -1106,6 +1106,7 @@ public sealed class ZoneWindow : Window
         _sizePopup = BuildPopup(anchor, new Border { Width = 220, Child = panel });
         _sizePopup.Closed += (_, _) => _sizePopup = null;
         _sizePopup.IsOpen = true;
+        PopupAutoCloser.Attach(_sizePopup, new WindowInteropHelper(this).Handle);
     }
 
     private static bool IsDescendantOf(object? source, DependencyObject ancestor)
@@ -1207,6 +1208,7 @@ public sealed class ZoneWindow : Window
         };
 
         _optionsPopup.IsOpen = true;
+        PopupAutoCloser.Attach(_optionsPopup, new WindowInteropHelper(this).Handle);
     }
 
     private void ShowAddPopup(FrameworkElement anchor)
@@ -1451,6 +1453,7 @@ public sealed class ZoneWindow : Window
         };
 
         _addPopup.IsOpen = true;
+        PopupAutoCloser.Attach(_addPopup, new WindowInteropHelper(this).Handle);
 
         // Le focus peut échouer sur une fenêtre non activable : ce n'est pas fatal.
         try { search.Focus(); } catch { }

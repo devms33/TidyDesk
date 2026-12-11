@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using TiroirsBureau.Models;
 using TiroirsBureau.Services;
@@ -169,7 +169,7 @@ public partial class App : Application
 
         if (mode is ArrangeMode.Rows or ArrangeMode.Columns)
         {
-            ScreenLayout.Tile(zones, mode == ArrangeMode.Columns, BarBottom + 40);
+            ScreenLayout.Tile(zones, mode == ArrangeMode.Columns, BarBottom + 16);
             ApplyLayout();
             return;
         }
@@ -181,12 +181,12 @@ public partial class App : Application
 
         double targetY = mode switch
         {
-            ArrangeMode.Top => BarBottom + 40,
-            ArrangeMode.Bottom => Math.Max(BarBottom + 40, SystemParameters.PrimaryScreenHeight - height - 60),
-            _ => Math.Max(BarBottom + 40, (SystemParameters.PrimaryScreenHeight - height) / 2)
+            ArrangeMode.Top => BarBottom + 16,
+            ArrangeMode.Bottom => Math.Max(BarBottom + 16, SystemParameters.PrimaryScreenHeight - height - 24),
+            _ => Math.Max(BarBottom + 16, (SystemParameters.PrimaryScreenHeight - height) / 2)
         };
 
-        double targetX = Math.Max(24, (SystemParameters.PrimaryScreenWidth - width) / 2);
+        double targetX = Math.Max(16, (SystemParameters.PrimaryScreenWidth - width) / 2);
         double dx = targetX - minX;
         double dy = targetY - minY;
 

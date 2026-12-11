@@ -89,6 +89,9 @@ public sealed class SearchWindow : Window
             else if (e.Key == Key.Enter) { e.Handled = true; LaunchFirst(); }
         };
 
+        // Un clic ailleurs (bureau compris) désactive la fenêtre : on ferme.
+        Deactivated += (_, _) => Close();
+
         MouseLeftButtonDown += (_, e) =>
         {
             if (e.ButtonState == MouseButtonState.Pressed && !IsInteractive(e.OriginalSource))

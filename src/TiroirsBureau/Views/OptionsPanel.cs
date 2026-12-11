@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -154,7 +154,7 @@ public sealed class OptionsPanel : StackPanel
             () =>
             {
                 List<ZoneConfig> all = _layout.Zones.ToList();
-                Services.ScreenLayout.Tile(all, vertical: false, App.BarBottom + 40);
+                Services.ScreenLayout.Tile(all, vertical: false, App.BarBottom + 16);
                 Commit();
             }));
 

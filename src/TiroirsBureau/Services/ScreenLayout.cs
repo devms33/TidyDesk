@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using TiroirsBureau.Models;
 
 namespace TiroirsBureau.Services;
@@ -56,8 +56,8 @@ public static class ScreenLayout
     /// <summary>Range tous les tiroirs sans chevauchement, à partir de <paramref name="topInset"/>.</summary>
     public static void Tile(IReadOnlyList<ZoneConfig> zones, bool vertical, double topInset)
     {
-        const double margin = 56;
-        const double spacing = 16;
+        const double margin = 32;
+        const double spacing = 8;
 
         double screenWidth = SystemParameters.PrimaryScreenWidth;
         double screenHeight = SystemParameters.PrimaryScreenHeight;
