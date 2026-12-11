@@ -1,0 +1,19 @@
+## Build
+bin/
+obj/
+*.user
+*.suo
+
+## Runtime
+spike-run.log
+shot*.png
+
+## OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+## IDE
+.vs/
+.idea/
+*.DotSettings.user
