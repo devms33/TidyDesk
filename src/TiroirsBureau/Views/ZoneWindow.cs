@@ -100,8 +100,8 @@ public sealed class ZoneWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
         // ---- barre de titre ------------------------------------------------
-        _plusButton = BuildIconButton("+", "Ajouter des icônes", 15, () => ShowAddPopup(_plusButton));
-        _optionsButton = BuildIconButton("⚙", "Personnaliser", 13, () => ShowOptions(_optionsButton));
+        _plusButton = BuildIconButton("+", L.TipAddIcons, 15, () => ShowAddPopup(_plusButton));
+        _optionsButton = BuildIconButton("⚙", L.TipCustomize, 13, () => ShowOptions(_optionsButton));
 
         _accent = new System.Windows.Shapes.Rectangle
         {
@@ -143,7 +143,7 @@ public sealed class ZoneWindow : Window
             Tag = NoDrag,
             Background = Brushes.Transparent,
             Child = _chevron,
-            ToolTip = "Replier / déplier"
+            ToolTip = L.TipCollapse
         };
 
         chevronButton.MouseEnter += (_, _) => chevronButton.Background = ColorUtil.Brush("#FFFFFF", 0.16);
@@ -162,7 +162,7 @@ public sealed class ZoneWindow : Window
             Child = _title,
             Cursor = Cursors.Hand,
             VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = "Double-clic pour renommer"
+            ToolTip = L.TipRename
         };
 
         _titleBorder.MouseLeftButtonDown += (_, e) =>
@@ -1000,7 +1000,7 @@ public sealed class ZoneWindow : Window
         if (!File.Exists(item.Path) && !System.IO.Directory.Exists(item.Path))
         {
             // La cible a disparu : on propose simplement de retirer la tuile.
-            if (!ConfirmDialog.Ask("Icône introuvable", $"{item.Label ?? item.Path}\n\nLe fichier n'existe plus. Retirer la tuile ?", "Retirer"))
+            if (!ConfirmDialog.Ask(L.MissingTitle, L.MissingMessage(item.Label ?? item.Path), L.Delete))
                 return;
 
             _zone.Items.Remove(item);
@@ -1056,7 +1056,7 @@ public sealed class ZoneWindow : Window
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock
         {
-            Text = "Taille des icônes",
+            Text = L.TipIconSize,
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Foreground = ColorUtil.Brush("#FFFFFF", 0.9),
@@ -1332,7 +1332,7 @@ public sealed class ZoneWindow : Window
             if (list.Children.Count == 0)
                 list.Children.Add(new TextBlock
                 {
-                    Text = "Aucun élément trouvé.",
+                    Text = L.PickEmpty,
                     Foreground = ColorUtil.Brush("#FFFFFF", 0.5),
                     FontSize = 11.5,
                     Margin = new Thickness(4, 8, 4, 8)
@@ -1345,7 +1345,7 @@ public sealed class ZoneWindow : Window
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock
         {
-            Text = "Ajouter au tiroir",
+            Text = L.PickerTitle,
             FontSize = 12,
             FontWeight = FontWeights.SemiBold,
             Foreground = ColorUtil.Brush("#FFFFFF", 0.9),
@@ -1360,11 +1360,11 @@ public sealed class ZoneWindow : Window
 
             (string Key, string Label)[] filters =
             [
-                ("all", "Tout"),
-                ("folders", "Dossiers"),
-                ("apps", "Applications"),
-                ("installed", "Apps installées"),
-                ("files", "Fichiers")
+                ("all", L.PickAll),
+                ("folders", L.PickFolders),
+                ("apps", L.PickApps),
+                ("installed", L.PickInstalled),
+                ("files", L.PickFiles)
             ];
 
             foreach ((string key, string label) in filters)
@@ -1418,7 +1418,7 @@ public sealed class ZoneWindow : Window
             Background = ColorUtil.Brush("#FFFFFF", 0.07),
             Child = new TextBlock
             {
-                Text = "Tout sélectionner",
+                Text = L.PickSelectAll,
                 FontSize = 11.5,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Foreground = ColorUtil.Brush("#FFFFFF", 0.85)

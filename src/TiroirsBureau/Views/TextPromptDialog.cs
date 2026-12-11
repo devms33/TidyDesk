@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using TidyDesk.Models;
+using TidyDesk.Services;
 
 namespace TidyDesk.Views;
 
@@ -46,7 +47,7 @@ public sealed class TextPromptDialog : Window
             Margin = new Thickness(0, 18, 0, 0)
         };
 
-        buttons.Children.Add(Button("Annuler", false, () => dialog.Close()));
+        buttons.Children.Add(Button(L.Cancel, false, () => dialog.Close()));
 
         void Accept()
         {
@@ -54,7 +55,7 @@ public sealed class TextPromptDialog : Window
             dialog.Close();
         }
 
-        buttons.Children.Add(Button("Valider", true, Accept));
+        buttons.Children.Add(Button(L.Validate, true, Accept));
 
         var content = new StackPanel();
         content.Children.Add(new TextBlock

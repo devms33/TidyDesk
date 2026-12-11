@@ -85,6 +85,9 @@ public sealed class BarWindow : Window
         Rebuild(centerIfNeeded: false);
     }
 
+    /// <summary>Reconstruit la barre (changement de langue).</summary>
+    public void Reload() => Rebuild(centerIfNeeded: false);
+
     private void Rebuild(bool centerIfNeeded)
     {
         // On mémorise le CENTRE avant de changer de largeur : la bande doit
@@ -127,17 +130,17 @@ public sealed class BarWindow : Window
         if (_compact)
         {
             content.Children.Add(VerticalRule());
-            content.Children.Add(Chip("Basculer", App.ToggleNativeIcons));
+            content.Children.Add(Chip(L.BarToggle, App.ToggleNativeIcons));
         }
         else
         {
             content.Children.Add(VerticalRule());
-            content.Children.Add(Chip("Tiroir", App.CreateZone, glyph: "\uE710"));
-            content.Children.Add(Chip("Rechercher", ShowSearch, glyph: "\uE721"));
-            content.Children.Add(Chip("Personnaliser", ShowGlobalOptions, glyph: "\uE790"));
-            content.Children.Add(Chip("Rangement", ShowArrangeMenu, glyph: "\uE8A9"));
-            content.Children.Add(Chip("Configurations", ShowPresetMenu, glyph: "\uE74E"));
-            content.Children.Add(Chip("Icônes Windows", App.ToggleNativeIcons, glyph: "\uE890"));
+            content.Children.Add(Chip(L.BarNewDrawer, App.CreateZone, glyph: "\uE710"));
+            content.Children.Add(Chip(L.BarSearch, ShowSearch, glyph: "\uE721"));
+            content.Children.Add(Chip(L.BarCustomize, ShowGlobalOptions, glyph: "\uE790"));
+            content.Children.Add(Chip(L.BarArrange, ShowArrangeMenu, glyph: "\uE8A9"));
+            content.Children.Add(Chip(L.BarPresets, ShowPresetMenu, glyph: "\uE74E"));
+            content.Children.Add(Chip(L.BarWindowsIcons, App.ToggleNativeIcons, glyph: "\uE890"));
             content.Children.Add(VerticalRule());
             content.Children.Add(Chip(string.Empty, Quit, danger: true, glyph: "\uE711"));
         }
@@ -170,9 +173,9 @@ public sealed class BarWindow : Window
     private void Quit()
     {
         if (!ConfirmDialog.Ask(
-                "Quitter TidyDesk",
-                "Fermer l'application ?\n\nLes icônes Windows seront rétablies.",
-                "Quitter"))
+                L.QuitTitle,
+                L.QuitMessage,
+                L.QuitAction))
             return;
 
         Application.Current.Shutdown();
@@ -184,13 +187,13 @@ public sealed class BarWindow : Window
     {
         var panel = new StackPanel();
 
-        panel.Children.Add(MenuTitle("Rangement"));
-        panel.Children.Add(MenuItem("Lignes", () => App.Arrange(ArrangeMode.Rows)));
-        panel.Children.Add(MenuItem("Colonnes", () => App.Arrange(ArrangeMode.Columns)));
+        panel.Children.Add(MenuTitle(L.BarArrange));
+        panel.Children.Add(MenuItem(L.ArrangeRows, () => App.Arrange(ArrangeMode.Rows)));
+        panel.Children.Add(MenuItem(L.ArrangeColumns, () => App.Arrange(ArrangeMode.Columns)));
         panel.Children.Add(MenuSeparator());
-        panel.Children.Add(MenuItem("Centrer en haut", () => App.Arrange(ArrangeMode.Top)));
-        panel.Children.Add(MenuItem("Centrer au centre", () => App.Arrange(ArrangeMode.Middle)));
-        panel.Children.Add(MenuItem("Centrer en bas", () => App.Arrange(ArrangeMode.Bottom)));
+        panel.Children.Add(MenuItem(L.ArrangeTop, () => App.Arrange(ArrangeMode.Top)));
+        panel.Children.Add(MenuItem(L.ArrangeMiddle, () => App.Arrange(ArrangeMode.Middle)));
+        panel.Children.Add(MenuItem(L.ArrangeBottom, () => App.Arrange(ArrangeMode.Bottom)));
 
         OpenPopup(panel, 190);
     }
@@ -199,14 +202,14 @@ public sealed class BarWindow : Window
     {
         var panel = new StackPanel();
 
-        panel.Children.Add(MenuTitle("Configurations"));
-        panel.Children.Add(MenuItem("＋  Enregistrer la disposition…", () =>
+        panel.Children.Add(MenuTitle(L.BarPresets));
+        panel.Children.Add(MenuItem(L.PresetSave, () =>
         {
             ClosePopup();
 
             string? name = TextPromptDialog.Ask(
-                "Enregistrer la configuration",
-                "Donne un nom à cette disposition pour la retrouver plus tard.",
+                L.PresetSaveTitle,
+                L.PresetSavePrompt,
                 DateTime.Now.ToString("dd/MM HH'h'mm"));
 
             if (name is null) return;
@@ -221,7 +224,7 @@ public sealed class BarWindow : Window
         {
             panel.Children.Add(new TextBlock
             {
-                Text = "Aucune configuration enregistrée.",
+                Text = L.PresetNone,
                 FontSize = 11.5,
                 Foreground = ColorUtil.Brush("#FFFFFF", 0.45),
                 Margin = new Thickness(8, 8, 8, 4),
@@ -245,7 +248,7 @@ public sealed class BarWindow : Window
 
             var delete = MenuItem("✕", () =>
             {
-                if (!ConfirmDialog.Ask("Supprimer la configuration", $"Supprimer « {name} » ?", "Supprimer"))
+                if (!ConfirmDialog.Ask(L.PresetDeleteTitle, L.PresetDeleteMessage(name), L.Delete))
                     return;
 
                 LayoutStore.DeletePreset(name);
@@ -435,7 +438,7 @@ public sealed class BarWindow : Window
     {
         var label = new TextBlock
         {
-            Text = "TIDYDESK",
+            Text = L.AppName,
             FontSize = 10.5,
             FontWeight = FontWeights.Bold,
             Foreground = ColorUtil.Brush("#FFFFFF", 0.65),
@@ -450,7 +453,7 @@ public sealed class BarWindow : Window
             Background = Brushes.Transparent,
             Child = label,
             Tag = NoDrag,
-            ToolTip = "À propos"
+            ToolTip = L.BarAbout
         };
 
         brand.MouseEnter += (_, _) => label.Foreground = ColorUtil.Brush("#FFFFFF", 0.95);

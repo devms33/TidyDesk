@@ -26,6 +26,9 @@ public sealed class AppSettings
 
     /// <summary>Lancer automatiquement avec Windows.</summary>
     public bool StartWithWindows { get; set; } = true;
+
+    /// <summary>"fr", "en" ou "es".</summary>
+    public string Language { get; set; } = "fr";
 }
 
 public sealed class ZoneConfig

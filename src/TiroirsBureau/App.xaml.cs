@@ -48,6 +48,7 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnLastWindowClose;
 
         _layout = LayoutStore.Load();
+        Loc.Set(_layout.Settings.Language);
 
         if (_layout.Zones.Count == 0)
             _layout.Zones.Add(NewZone());
@@ -259,6 +260,34 @@ public partial class App : Application
     public static Layout CurrentLayout => _layout;
 
     public static void SetBarCompact(bool compact) => _bar?.SetCompact(compact);
+
+    // ------------------------------------------------------------- langue
+
+    public static void SetLanguage(string language)
+    {
+        if (string.Equals(_layout.Settings.Language, language, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _layout.Settings.Language = language;
+        Loc.Set(language);
+        LayoutStore.Save(_layout);
+        RebuildUi();
+    }
+
+    /// <summary>Reconstruit toute l'interface (changement de langue).</summary>
+    public static void RebuildUi()
+    {
+        foreach (ZoneWindow window in Windows.ToList())
+        {
+            Windows.Remove(window);
+            window.Close();
+        }
+
+        foreach (ZoneConfig zone in _layout.Zones.ToList())
+            OpenZone(zone);
+
+        _bar?.Reload();
+    }
 
     /// <summary>Retrouve un tiroir à partir de son handle (glisser-déposer).</summary>
     public static ZoneWindow? ZoneWindowAt(IntPtr hwnd)

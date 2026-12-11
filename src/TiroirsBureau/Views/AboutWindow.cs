@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using TidyDesk.Models;
+using TidyDesk.Services;
 
 namespace TidyDesk.Views;
 
@@ -26,7 +27,7 @@ public sealed class AboutWindow : Window
 
         panel.Children.Add(new TextBlock
         {
-            Text = "TIDYDESK",
+            Text = L.AppName,
             FontSize = 11,
             FontWeight = FontWeights.Bold,
             Foreground = ColorUtil.Brush("#89B4FA", 0.95)
@@ -34,7 +35,7 @@ public sealed class AboutWindow : Window
 
         panel.Children.Add(new TextBlock
         {
-            Text = "Range ton bureau comme un écran Android",
+            Text = L.AboutTagline,
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             Foreground = ColorUtil.Brush("#FFFFFF", 0.95),
@@ -52,14 +53,14 @@ public sealed class AboutWindow : Window
 
         panel.Children.Add(Rule());
 
-        panel.Children.Add(Row("Auteur", "Gicoth SINGBE"));
-        panel.Children.Add(Row("Rôle", "Développeur"));
-        panel.Children.Add(Row("Licence", "MIT"));
-        panel.Children.Add(Row("Techno", ".NET 8 · WPF"));
+        panel.Children.Add(Row(L.AboutAuthor, "Gicoth SINGBE"));
+        panel.Children.Add(Row(L.AboutRole, L.AboutRoleValue));
+        panel.Children.Add(Row(L.AboutLicense, "MIT"));
+        panel.Children.Add(Row(L.AboutTech, ".NET 8 + WPF"));
 
         panel.Children.Add(new TextBlock
         {
-            Text = "Les fichiers ne quittent jamais le bureau : l'application n'est qu'une vue. " +
+            Text = L.AboutNote +
                    "La désinstaller remet tout comme avant.",
             FontSize = 11.5,
             Foreground = ColorUtil.Brush("#FFFFFF", 0.55),
@@ -75,8 +76,8 @@ public sealed class AboutWindow : Window
             Margin = new Thickness(0, 20, 0, 0)
         };
 
-        buttons.Children.Add(Link("Dépôt GitHub", "https://github.com/"));
-        buttons.Children.Add(Link("Fermer", null, primary: true));
+        buttons.Children.Add(Link(L.AboutRepo, "https://github.com/"));
+        buttons.Children.Add(Link(L.Close, null, primary: true));
 
         panel.Children.Add(buttons);
 

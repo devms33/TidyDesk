@@ -80,7 +80,7 @@ public sealed class SearchWindow : Window
         {
             var note = new TextBlock
             {
-                Text = "Ordinateur inclus  ·  via Everything",
+                Text = L.SearchNote,
                 FontSize = 10,
                 Foreground = ColorUtil.Brush("#A6E3A1", 0.75),
                 Margin = new Thickness(4, 6, 0, 0)
@@ -169,7 +169,7 @@ public sealed class SearchWindow : Window
             if (found.Count > 0)
             {
                 if (tiroirs.Count > 0)
-                    _results.Children.Add(SectionTitle("ORDINATEUR  ·  Everything"));
+                    _results.Children.Add(SectionTitle(L.SearchComputer + "  ·  Everything"));
 
                 foreach (string path in found)
                 {
@@ -182,7 +182,7 @@ public sealed class SearchWindow : Window
         if (_results.Children.Count == 0)
             _results.Children.Add(new TextBlock
             {
-                Text = "Aucun résultat.",
+                Text = L.SearchEmpty,
                 FontSize = 12,
                 Foreground = ColorUtil.Brush("#FFFFFF", 0.45),
                 Margin = new Thickness(6, 10, 6, 0)

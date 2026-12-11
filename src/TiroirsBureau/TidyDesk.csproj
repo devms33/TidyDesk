@@ -17,4 +17,16 @@
     <Version>0.4.0</Version>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- SDK Everything (voidtools) : recherche etendue a l'ordinateur.
+         Le fichier est deja couvert par le glob None par defaut : on le
+         retire puis on le reinsere en Content pour forcer la copie. -->
+    <None Remove="lib\Everything64.dll" />
+    <Content Include="lib\Everything64.dll">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>Everything64.dll</Link>
+      <Visible>false</Visible>
+    </Content>
+  </ItemGroup>
+
 </Project>

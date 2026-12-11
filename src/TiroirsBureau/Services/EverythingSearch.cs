@@ -95,6 +95,9 @@ internal static class EverythingSearch
 
     private static IEnumerable<string> Candidates()
     {
+        // D'abord la DLL livrée avec l'application.
+        yield return System.IO.Path.Combine(AppContext.BaseDirectory, "Everything64.dll");
+
         yield return "Everything64.dll";
         yield return @"C:\Program Files\Everything\Everything64.dll";
         yield return @"C:\Program Files (x86)\Everything\Everything64.dll";

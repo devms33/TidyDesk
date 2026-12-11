@@ -276,7 +276,7 @@ internal static class ShellContextMenu
                 CMF_NORMAL | CMF_EXTENDEDVERBS);
 
             // Notre entrée passe EN TÊTE, avant les verbes de l'Explorateur.
-            InsertMenu(hMenu, 0, MF_BYPOSITION | MF_STRING, new UIntPtr(OUR_COMMAND), "Retirer cette icône du tiroir");
+            InsertMenu(hMenu, 0, MF_BYPOSITION | MF_STRING, new UIntPtr(OUR_COMMAND), L.PickRemove);
             InsertMenu(hMenu, 1, MF_BYPOSITION | MF_SEPARATOR, UIntPtr.Zero, string.Empty);
 
             hook?.Attach(contextMenu);

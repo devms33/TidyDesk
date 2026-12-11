@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using TidyDesk.Models;
+using TidyDesk.Services;
 
 namespace TidyDesk.Views;
 
@@ -59,7 +60,7 @@ public sealed class ConfirmDialog : Window
             Margin = new Thickness(0, 20, 0, 0)
         };
 
-        buttons.Children.Add(Button("Annuler", false, () => dialog.Close()));
+        buttons.Children.Add(Button(L.Cancel, false, () => dialog.Close()));
 
         buttons.Children.Add(Button(confirmLabel, true, () =>
         {
