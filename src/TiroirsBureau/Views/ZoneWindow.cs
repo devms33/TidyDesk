@@ -763,8 +763,6 @@ public sealed class ZoneWindow : Window
         App.OtherRects(_zone).Any(o =>
             ScreenLayout.Overlaps(new Rect(left, top, Width, Height), o));
 
-    private static double SnapEdge(double value) =>
-        Math.Round(value / ScreenLayout.GridSize) * ScreenLayout.GridSize;
 
     private void OnTitleMouseUp(object sender, MouseButtonEventArgs e)
     {
@@ -786,15 +784,14 @@ public sealed class ZoneWindow : Window
             return;
         }
 
-        // On ne lâche pas le tiroir n'importe où : la grille invisible
-        // cherche le créneau libre le plus proche.
-        var proposed = new Rect(Left, Top, Width, Height);
-        Rect resolved = ScreenLayout.Resolve(proposed, App.OtherRects(_zone));
+        // Aucun alignement forcé : la position exacte de l'utilisateur est
+        // conservée, à 1 px près. On borne seulement à l'écran.
+        Rect clamped = ScreenLayout.Clamp(new Rect(Left, Top, Width, Height));
 
-        Left = resolved.X;
-        Top = resolved.Y;
-        _zone.X = resolved.X;
-        _zone.Y = resolved.Y;
+        Left = clamped.X;
+        Top = clamped.Y;
+        _zone.X = clamped.X;
+        _zone.Y = clamped.Y;
 
         Save();
     }
@@ -890,17 +887,11 @@ public sealed class ZoneWindow : Window
             rect.Height = ScreenLayout.MinHeight;
         }
 
-        // On n'aligne que les bords réellement tirés : sinon un étirement
-        // horizontal décalerait aussi la hauteur.
+        // Bords exacts : on n'arrondit pas, pour pouvoir coller les tiroirs.
         double left = rect.X;
         double top = rect.Y;
         double right = rect.X + rect.Width;
         double bottom = rect.Y + rect.Height;
-
-        if (_resizeEdges.HasFlag(Edges.Left)) left = SnapEdge(left);
-        if (_resizeEdges.HasFlag(Edges.Right)) right = SnapEdge(right);
-        if (_resizeEdges.HasFlag(Edges.Top)) top = SnapEdge(top);
-        if (_resizeEdges.HasFlag(Edges.Bottom)) bottom = SnapEdge(bottom);
 
         rect = new Rect(left, top, Math.Max(ScreenLayout.MinWidth, right - left), Math.Max(ScreenLayout.MinHeight, bottom - top));
 

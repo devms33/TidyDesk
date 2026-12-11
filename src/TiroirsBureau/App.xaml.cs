@@ -193,8 +193,8 @@ public partial class App : Application
 
         foreach (ZoneConfig zone in zones)
         {
-            zone.X = Math.Round((zone.X + dx) / ScreenLayout.GridSize) * ScreenLayout.GridSize;
-            zone.Y = Math.Round((zone.Y + dy) / ScreenLayout.GridSize) * ScreenLayout.GridSize;
+            zone.X = zone.X + dx;
+            zone.Y = zone.Y + dy;
         }
 
         ApplyLayout();
@@ -328,15 +328,11 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Aligne l'ensemble sur la grille après un déplacement groupé.</summary>
+    /// <summary>Aligne l'ensemble après un déplacement groupé, sans changer l'écart choisi.</summary>
     public static void SnapGroup()
     {
         foreach (ZoneConfig zone in _layout.Zones)
-        {
-            zone.X = Math.Round(zone.X / ScreenLayout.GridSize) * ScreenLayout.GridSize;
-            zone.Y = Math.Round(zone.Y / ScreenLayout.GridSize) * ScreenLayout.GridSize;
             WindowOf(zone)?.MoveTo(zone.X, zone.Y);
-        }
 
         LayoutStore.Save(_layout);
     }

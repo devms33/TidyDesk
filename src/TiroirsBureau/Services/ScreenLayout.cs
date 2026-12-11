@@ -14,11 +14,12 @@ public static class ScreenLayout
     public const double MinWidth = 200;
     public const double MinHeight = 70;
 
+    /// <summary>Position libre : on n'arrondit pas, l'utilisateur décide de l'écart.</summary>
     public static Rect Snap(Rect rect) => new(
-        Math.Round(rect.X / GridSize) * GridSize,
-        Math.Round(rect.Y / GridSize) * GridSize,
-        Math.Max(MinWidth, Math.Round(rect.Width / GridSize) * GridSize),
-        Math.Max(MinHeight, Math.Round(rect.Height / GridSize) * GridSize));
+        rect.X,
+        rect.Y,
+        Math.Max(MinWidth, rect.Width),
+        Math.Max(MinHeight, rect.Height));
 
     /// <summary>Vrai si les surfaces se recouvrent réellement.</summary>
     public static bool Overlaps(Rect a, Rect b) =>
@@ -28,18 +29,19 @@ public static class ScreenLayout
     public static Rect Resolve(Rect proposed, IEnumerable<Rect> others)
     {
         var taken = others.ToList();
-        Rect candidate = Clamp(Snap(proposed));
+        Rect candidate = Clamp(proposed);
 
         if (!taken.Any(t => Overlaps(candidate, t)))
             return candidate;
 
-        for (int ring = 1; ring <= 40; ring++)
+        // Pas de 1 px : on veut pouvoir coller deux tiroirs bord à bord.
+        for (int ring = 1; ring <= 400; ring++)
         {
             foreach (Point offset in Ring(ring))
             {
                 Rect test = Clamp(new Rect(
-                    candidate.X + offset.X * GridSize,
-                    candidate.Y + offset.Y * GridSize,
+                    candidate.X + offset.X,
+                    candidate.Y + offset.Y,
                     candidate.Width,
                     candidate.Height));
 
